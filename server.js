@@ -26,6 +26,8 @@ const PORT = Number(process.env.PORT) || 3000;
 
 const app = express();
 app.use(express.static(path.join(__dirname, 'public')));
+// QR code library for the host lobby, served straight from node_modules (no build step).
+app.get('/vendor/qrcode.js', (req, res) => res.sendFile(require.resolve('qrcode-generator')));
 const server = http.createServer(app);
 const io = new Server(server);
 init(io);

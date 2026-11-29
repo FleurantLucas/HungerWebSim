@@ -12,9 +12,16 @@
 
     <!-- Lobby -->
     <section id="screen-lobby" class="screen" hidden>
-      <div class="panel center">
-        <p class="muted">Join at <strong id="join-url"></strong> with code</p>
-        <div id="room-code" class="big-code"></div>
+      <div class="panel join-panel">
+        <div class="center">
+          <p class="muted">Join at <strong id="join-url"></strong> with code</p>
+          <div id="room-code" class="big-code"></div>
+        </div>
+        <div class="center">
+          <a id="join-qr" class="qr" target="_blank" title="Open the join page"></a>
+          <p class="muted small-text">Scan to join</p>
+          <p id="qr-localhost" class="small-text" hidden>⚠️ This page is open on localhost, so phones can't use this QR code. Open the host screen via your computer's network address instead.</p>
+        </div>
       </div>
       <div class="panel">
         <h2>Tributes (<span id="player-count">0</span>)</h2>
@@ -110,6 +117,7 @@
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="fallen.js"></script>
+  <script src="/vendor/qrcode.js"></script>
   <script>
     const socket = io();
     const STORAGE_KEY = 'hungersim.host';
@@ -173,10 +181,25 @@
       if (state.state === 'ended') renderEnded();
     }
 
+    // QR code pointing at the join page with the room code filled in.
+    let qrCode = null;
+    function renderJoinQr(code) {
+      if (code === qrCode) return;
+      qrCode = code;
+      const url = `${location.origin}/play.html?code=${code}`;
+      const qr = qrcode(0, 'M'); // 0 = pick the smallest size that fits
+      qr.addData(url);
+      qr.make();
+      $('#join-qr').href = url;
+      $('#join-qr').innerHTML = qr.createSvgTag({ cellSize: 8, margin: 2, scalable: true });
+      $('#qr-localhost').hidden = !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+    }
+
     function renderLobby() {
       show('lobby');
       $('#room-code').textContent = state.code;
       $('#join-url').textContent = location.host;
+      renderJoinQr(state.code);
       $('#player-count').textContent = state.players.length;
       $('#lobby-empty').hidden = state.players.length > 0;
 

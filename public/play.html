@@ -165,7 +165,11 @@
       $('#feed-section').hidden = true;
       show('code');
       const fromUrl = new URLSearchParams(location.search).get('code');
-      if (fromUrl && !$('#code-input').value) $('#code-input').value = fromUrl.toUpperCase();
+      if (fromUrl && !$('#code-input').value) {
+        // Came from the host's QR code: skip straight to the name step.
+        $('#code-input').value = fromUrl.toUpperCase();
+        $('#code-form').requestSubmit();
+      }
     }
 
     $('#code-form').onsubmit = (e) => {

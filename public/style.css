@@ -151,6 +151,12 @@ input.code-input { text-transform: uppercase; letter-spacing: 0.4em; text-align:
 .events li.pop { animation: pop 0.5s ease-out; }
 @keyframes pop { from { opacity: 0; transform: translateY(12px) scale(0.97); } to { opacity: 1; transform: none; } }
 
+/* Host lobby: room code next to the join QR code */
+.join-panel { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-around; gap: 16px; }
+.qr { display: block; width: 220px; margin: 0 auto 8px; padding: 10px; background: #fff; border-radius: var(--radius); }
+.qr svg { display: block; width: 100%; height: auto; }
+body.host .qr { width: 280px; }
+#qr-localhost { max-width: 300px; margin: 8px auto 0; color: var(--accent); }
 .big-code { font-size: 4rem; font-weight: 800; letter-spacing: 0.15em; color: var(--accent); }
 .countdown { font-size: 3rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 .headline { font-size: 1.6rem; font-weight: 800; }
