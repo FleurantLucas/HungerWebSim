@@ -140,6 +140,15 @@ io.on('connection', (socket) => {
   hostAction('host:next', (room) => advance(room));
   hostAction('host:endGame', (room) => endGame(room));
 
+  // The host's Reset button: close the room for good. Players are sent back to the join screen.
+  // (Not a hostAction: that would push the deleted room's state out again afterwards.)
+  socket.on('host:close', (_data, cb) => {
+    const room = rooms.get(socket.data.code);
+    if (room && socket.data.role === 'host' && room.hostSocketId === socket.id) deleteRoom(room);
+    socket.data = {};
+    reply(cb, { ok: true });
+  });
+
   // --- Players -------------------------------------------------------------
 
   socket.on('room:check', ({ code } = {}, cb) => {
@@ -201,6 +210,21 @@ io.on('connection', (socket) => {
     touch(room);
     reply(cb, { ok: true });
     if (!closePhaseIfEveryoneChose(room)) sendState(room);
+  });
+
+  // A player's Reset button. In the lobby they leave the room; once the game has
+  // started they stay in it (so the story still makes sense) but this phone lets go.
+  socket.on('player:leave', (_data, cb) => {
+    const room = rooms.get(socket.data.code);
+    const player = room && room.players.get(socket.data.playerId);
+    if (player && socket.data.role === 'player' && player.socketId === socket.id) {
+      if (room.state === 'lobby') room.players.delete(player.id);
+      else player.socketId = null;
+      touch(room);
+      sendState(room);
+    }
+    socket.data = {};
+    reply(cb, { ok: true });
   });
 
   socket.on('disconnect', () => {

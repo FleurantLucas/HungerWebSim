@@ -7,13 +7,25 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <header class="topbar">
+    <a class="brand" href="/">🔥 Hunger Games Simulator</a>
+    <button type="button" class="reset-button" data-reset
+      data-confirm="Reset? This browser will forget any game it was hosting or playing.">↺ Reset</button>
+  </header>
   <main class="center">
-    <h1 style="font-size: 2.4rem; margin-top: 40px;">🔥 Hunger Games Simulator</h1>
-    <p class="muted">Pick wisely. Trust no one. Maybe trust one person.</p>
-    <div class="stack" style="margin-top: 40px;">
-      <a class="button" href="play.html">Join a game</a>
-      <a class="button secondary" href="host.html">Host a game</a>
+    <h1 class="title">🔥 Hunger Games Simulator</h1>
+    <p class="muted tagline">Pick wisely. Trust no one. Maybe trust one person.</p>
+    <div class="home-options">
+      <a class="home-option" href="play.html">
+        <span class="home-emoji">📱</span>
+        <span><strong>Join a game</strong><span class="hint">On your phone, with the code from the big screen</span></span>
+      </a>
+      <a class="home-option secondary" href="host.html">
+        <span class="home-emoji">📺</span>
+        <span><strong>Host a game</strong><span class="hint">On the big screen everyone can see</span></span>
+      </a>
     </div>
   </main>
+  <script src="reset.js"></script>
 </body>
 </html>

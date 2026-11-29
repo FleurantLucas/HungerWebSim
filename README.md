@@ -41,6 +41,7 @@ Open http://localhost:3000.
 Things worth trying:
 - **Refresh a player tab mid-game.** It comes back as the same player. Each tab remembers its own player, so several tabs in one browser stay separate players.
 - **Refresh the host tab.** The room and game carry on.
+- **Start over with ↺ Reset** (top right of every page). It makes this browser forget the game it was hosting or playing (the Sound preference is kept). On the host screen, it also closes the room, so players go back to the join screen, and then opens a new room. On a phone, a player in the lobby leaves the room. Once the game has started, the player stays in the story, but the phone lets go and can join another game. The code is in `public/reset.js`.
 - **Test on real phones.** Make sure they're on the same Wi-Fi, then open the host screen at `http://<your-computer's-LAN-IP>:3000/host.html` and scan the QR code in the lobby. It goes straight to the name step for that room. (If the host screen is open on `localhost`, the QR code points to `localhost` too, which phones can't reach, so the lobby shows a warning.)
 
 You can turn off the bot button in production with `ALLOW_BOTS=false`.

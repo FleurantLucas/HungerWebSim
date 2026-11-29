@@ -4,7 +4,8 @@
   --panel: #221d1a;
   --panel-2: #2d2622;
   --text: #f3ede6;
-  --muted: #a89d92;
+  --muted: #b3a89c;
+  --line: #3a312b;
   --accent: #e8a33d;
   --accent-text: #1c1408;
   --danger: #d9534f;
@@ -17,7 +18,8 @@
 body {
   margin: 0;
   min-height: 100vh;
-  background: var(--bg);
+  /* A faint warm glow at the top, like a fire just off screen */
+  background: radial-gradient(1100px 520px at 50% -180px, #3a2412 0%, transparent 70%) no-repeat, var(--bg);
   color: var(--text);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   line-height: 1.4;
@@ -30,6 +32,56 @@ main {
 }
 
 h1, h2, h3 { margin: 0 0 12px; line-height: 1.15; }
+h1 { letter-spacing: -0.01em; }
+a { color: var(--accent); }
+::placeholder { color: #7d7268; }
+
+/* Top bar on every page: home link + Reset */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 12px 16px 0;
+  font-size: 0.95rem;
+}
+.topbar .brand { color: var(--muted); font-weight: 700; text-decoration: none; }
+.topbar .brand:hover { color: var(--text); }
+.reset-button {
+  display: inline-block;
+  width: auto;
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.reset-button:hover { color: var(--text); border-color: var(--danger); background: rgba(217, 83, 79, 0.12); }
+
+/* Home page */
+.title { font-size: 2.4rem; margin-top: 32px; }
+.tagline { font-size: 1.1rem; }
+.home-options { display: grid; gap: 14px; margin-top: 36px; text-align: left; }
+.home-option {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 20px;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--accent-text);
+  text-decoration: none;
+  font-size: 1.2rem;
+  transition: transform 0.12s, filter 0.12s;
+}
+.home-option.secondary { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); }
+.home-option:hover { filter: brightness(1.08); transform: translateY(-1px); }
+.home-option .home-emoji { font-size: 2.2rem; }
+.home-option .hint { display: block; font-size: 0.95rem; font-weight: 400; opacity: 0.75; }
 p { margin: 0 0 12px; }
 .muted { color: var(--muted); }
 .center { text-align: center; }
@@ -37,6 +89,8 @@ p { margin: 0 0 12px; }
 
 .panel {
   background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
   border-radius: var(--radius);
   padding: 16px;
   margin-bottom: 16px;
@@ -58,9 +112,13 @@ button, .button {
   text-align: center;
   text-decoration: none;
   cursor: pointer;
+  transition: filter 0.12s, transform 0.12s, background 0.12s, border-color 0.12s;
 }
+button:hover:not(:disabled), .button:hover { filter: brightness(1.08); }
+button:active:not(:disabled), .button:active { transform: translateY(1px); }
+button:focus-visible, .button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 button:disabled { opacity: 0.4; cursor: not-allowed; }
-button.secondary, .button.secondary { background: var(--panel-2); color: var(--text); }
+button.secondary, .button.secondary { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); }
 button.small { display: inline-block; width: auto; min-height: 40px; padding: 8px 14px; font-size: 0.95rem; }
 .stack > * + * { margin-top: 12px; }
 
@@ -68,7 +126,7 @@ input, select, textarea {
   width: 100%;
   min-height: 56px;
   padding: 12px 16px;
-  border: 2px solid var(--panel-2);
+  border: 2px solid var(--line);
   border-radius: var(--radius);
   background: var(--panel);
   color: var(--text);
@@ -135,19 +193,33 @@ input.code-input { text-transform: uppercase; letter-spacing: 0.4em; text-align:
   border: 3px solid transparent;
 }
 .choice .emoji { font-size: 2rem; }
-.choice .hint { display: block; font-size: 0.9rem; font-weight: 400; color: var(--muted); }
+.choice .hint { display: block; font-size: 0.95rem; font-weight: 400; color: var(--muted); }
+.choice:hover { border-color: var(--line); }
 .choice.selected { border-color: var(--accent); background: #3a2e20; }
+/* A clear "this is my pick" mark */
+.choice.selected::after {
+  content: '✓';
+  margin-left: auto;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-text);
+}
 
 /* Lists of names */
 .chips { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 0; }
-.chips li { background: var(--panel-2); padding: 8px 14px; border-radius: 999px; }
+.chips li { background: var(--panel-2); border: 1px solid var(--line); padding: 8px 14px; border-radius: 999px; }
 .chips li.offline { opacity: 0.45; }
 .chips li.dead { text-decoration: line-through; opacity: 0.5; }
 
 /* Story events */
 .events { list-style: none; padding: 0; margin: 0; }
-.events li { background: var(--panel); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 10px; }
-.events li.deadly { border-left: 5px solid var(--danger); }
+.events li { background: var(--panel); border: 1px solid var(--line); border-left: 5px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 10px; }
+.events li.deadly { border-left-color: var(--danger); background: linear-gradient(90deg, rgba(217, 83, 79, 0.14), var(--panel) 45%); }
 .events li.pop { animation: pop 0.5s ease-out; }
 @keyframes pop { from { opacity: 0; transform: translateY(12px) scale(0.97); } to { opacity: 1; transform: none; } }
 
@@ -179,7 +251,8 @@ body.host .arena-banner .arena-description { font-size: 1.5rem; }
 body.host .qr { width: 280px; }
 #qr-localhost { max-width: 300px; margin: 8px auto 0; color: var(--accent); }
 .big-code { font-size: 4rem; font-weight: 800; letter-spacing: 0.15em; color: var(--accent); }
-.countdown { font-size: 3rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.countdown { font-size: 3rem; font-weight: 800; font-variant-numeric: tabular-nums; transition: color 0.3s; }
+.countdown.urgent { color: var(--danger); }
 .headline { font-size: 1.6rem; font-weight: 800; }
 
 table { width: 100%; border-collapse: collapse; }
@@ -188,6 +261,7 @@ th { color: var(--muted); font-weight: 600; }
 
 /* Host screen is meant for a big display: scale everything up */
 body.host main { max-width: 1100px; }
+body.host .topbar { font-size: 1rem; }
 body.host { font-size: 1.25rem; }
 body.host .big-code { font-size: 8rem; }
 body.host .countdown { font-size: 7rem; }

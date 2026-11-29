@@ -7,6 +7,11 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body class="host">
+  <header class="topbar">
+    <a class="brand" href="/">🔥 Hunger Games Simulator</a>
+    <button type="button" class="reset-button" data-reset
+      data-confirm="Reset? This closes the room for everyone (players go back to the join screen) and opens a brand-new one.">↺ Reset</button>
+  </header>
   <main>
     <p id="connection" class="muted center">Connecting…</p>
 
@@ -14,12 +19,12 @@
     <section id="screen-lobby" class="screen" hidden>
       <div class="panel join-panel">
         <div class="center">
-          <p class="muted">Join at <strong id="join-url"></strong> with code</p>
+          <p class="muted">Go to <strong id="join-url"></strong> and enter the code</p>
           <div id="room-code" class="big-code"></div>
         </div>
         <div class="center">
           <a id="join-qr" class="qr" target="_blank" title="Open the join page"></a>
-          <p class="muted small-text">Scan to join</p>
+          <p class="muted small-text">Or scan with a phone camera</p>
           <p id="qr-localhost" class="small-text" hidden>⚠️ This page is open on localhost, so phones can't use this QR code. Open the host screen via your computer's network address instead.</p>
         </div>
       </div>
@@ -78,6 +83,7 @@
       </div>
       <div id="countdown" class="countdown"></div>
       <p class="headline"><span id="chosen-count"></span> tributes have decided</p>
+      <p class="muted">Choose on your phone before the timer runs out.</p>
       <div class="panel">
         <ul id="phase-players" class="chips" style="justify-content: center;"></ul>
       </div>
@@ -128,6 +134,7 @@
   <script src="/socket.io/socket.io.js"></script>
   <script src="fallen.js"></script>
   <script src="/vendor/qrcode.js"></script>
+  <script src="reset.js"></script>
   <script>
     const socket = io();
     const STORAGE_KEY = 'hungersim.host';
@@ -164,7 +171,15 @@
       $('#connection').hidden = false;
       $('#connection').textContent = 'Connection lost, reconnecting…';
     });
+    // Reset button: close this room on the server first (players go back to the join screen).
+    let resetting = false;
+    HungerReset.before = () => new Promise((done) => {
+      resetting = true;
+      if (socket.connected) socket.emit('host:close', {}, done); else done();
+    });
+
     socket.on('room:closed', () => {
+      if (resetting) return; // the page reloads with a new room
       localStorage.removeItem(STORAGE_KEY);
       createRoom();
     });
@@ -384,7 +399,9 @@
 
     function updateCountdown() {
       if (!state || state.state !== 'phase') return;
-      $('#countdown').textContent = Math.ceil(Math.max(0, localDeadline - Date.now()) / 1000);
+      const secs = Math.ceil(Math.max(0, localDeadline - Date.now()) / 1000);
+      $('#countdown').textContent = secs;
+      $('#countdown').classList.toggle('urgent', secs <= 10);
     }
     setInterval(updateCountdown, 250);
 
