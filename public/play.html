@@ -195,6 +195,9 @@
 
     $('#back-to-code').onclick = () => show('code');
 
+    // Forget the finished game, otherwise the reload would resume straight back into it.
+    $('#play-again').onclick = () => forgetIdentity();
+
     $('#lobby-district-select').onchange = (e) => socket.emit('player:setDistrict', { district: e.target.value });
 
     // Fill a <select> with districts. `emptyLabel` adds a first "no preference" option.
