@@ -41,8 +41,8 @@ function createRoom() {
     districtChoice: true,         // players pick their district (false = random)
     phase: null,                  // { number, type, name, quietPhases, deadline }
     quietPhases: 0,               // phases in a row without a death (raises tension)
-    lastRecapPhase: 0,
-    endedEarly: false,            // the host stopped the game before there was a winner            // phase number of the last "fallen tributes" recap
+    lastRecapPhase: 0,            // phase number of the last "fallen tributes" recap
+    endedEarly: false,            // the host stopped the game before there was a winner
     results: null,                // last resolved phase, see closePhase()
     log: [],                      // every resolved phase, for the spectator feed
     phaseTimer: null,

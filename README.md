@@ -11,10 +11,12 @@ A Kahoot-style multiplayer Hunger Games simulator. One screen (TV or laptop) hos
 ```
 server.js          entry point: Express + Socket.IO handlers
 src/config.js      settings (timers, player limits) and balancing numbers
-src/choices.js     player options, which phases offer them, items
+src/choices.js     player options, what they lead to, which phases offer them, items
+src/effects.js     what an outcome does (find an item, accident, lose an item, ...)
 src/engine.js      phase resolution and story text (no networking)
 src/rooms.js       room state, phase lifecycle, what each client sees
-events.json        story templates
+events.js          story text, with a comment on when each group is used
+CHOICES.md         guide: editing and adding choices, outcomes and effects
 public/            index.html, host.html, play.html, style.css
 ```
 
@@ -51,9 +53,9 @@ You can turn off the bot button in production with `ALLOW_BOTS=false`.
 
 ## Customizing the game
 
-- **Story text:** edit `events.json`. Each group (`fight_win`, `ambush`, `flavor_death`, ...) is a list of sentences. `{name}`, `{target}` and `{item}` get replaced; the `_help` key at the top explains which placeholders each group uses. Restart the server after editing.
-- **Phases and options:** `PHASES` and `CHOICES` in `src/choices.js`. To add a new option, add an entry to `CHOICES` and list its id in a phase's `options`.
-- **Balancing:** the numbers on each choice (`find`, `visibility`, `fight`, `risk`, `item`) in `src/choices.js`, plus `BALANCE` and `SETTINGS` in `src/config.js`.
+- **Story text:** edit `events.js`. Each group (`fight_win`, `ambush`, `flavor_death`, ...) is a list of sentences, with a comment above it saying when it's used and which placeholders it gets (`{name}`, `{target}`, `{item}`). Restart the server after editing.
+- **Choices, outcomes and phases:** see **[CHOICES.md](CHOICES.md)**. Each choice in `src/choices.js` lists what can happen to whoever picks it (accident, item, ...) with a chance and a story. The effects themselves live in `src/effects.js`. Typos (an unknown effect, a missing story group...) stop the server at startup with a clear message.
+- **Balancing:** the numbers on each choice in `src/choices.js`, plus `BALANCE` and `SETTINGS` in `src/config.js`.
 - **Resolution logic:** `resolvePhase()` in `src/engine.js`. It is a plain function with no networking, and you can call it from a script to simulate thousands of games:
 
   ```js
@@ -93,13 +95,12 @@ In the Bloodbath, players can only run to the Cornucopia or flee. The Cornucopia
 1. **Betrayals:** existing allies may turn on each other.
 2. **Alliances:** players who picked "Look for allies" are paired up, and some pairs form an alliance. It lasts a few phases, and allies never attack each other.
 3. **Encounters:** in random order, players roll their `find` chance. If it succeeds, they pick a target (weighted by `visibility`), and the target is found if it fails a `visibility` roll. Then they fight, with odds of `power / (power + enemyPower)`. A weapon, an ally, or ambushing someone who is hiding or sleeping all boost power. Some fights end with both players escaping.
-4. **Solo events:** everyone else gets an accident (`risk`, which grows each phase so games don't stall), an item (`item`), or a harmless flavor event.
+4. **Outcomes:** everyone else gets one of their choice's `outcomes` (an accident, an item...) or a harmless flavor event. Accidents grow more likely each phase so games don't stall.
 5. **Arena event:** if nobody has died for 2 phases in a row (`BALANCE.forceFightAfter`), the arena forces two random tributes into a fight with no escape.
-6. **Bonus items** go to whoever survived going to the Feast.
+6. **After the phase:** `afterPhase` outcomes, like the Feast's free item for whoever survived it.
+7. **Alliance timers:** alliances that have run their course split up.
 
 **Tension:** every phase in a row without a death adds 15% (`BALANCE.tensionBoost`) to everyone's `find` and `visibility` chances, so quiet games heat up quickly.
-
-**Custom stories:** an option can use its own `events.json` groups through `stories` in `src/choices.js` (the Cornucopia and Flee options do this). Keys are `kill`, `item`, `safe`, `death` and `bonus`. Anything not listed falls back to the generic groups.
 
 A medkit saves you from one death. Food halves your accident risk. Winners loot the loser's items. At most 60% of the living can die in a single phase, and at least one player always survives.
 

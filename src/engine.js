@@ -7,9 +7,10 @@
 'use strict';
 
 const crypto = require('crypto');
-const EVENTS = require('../events.json');
+const EVENTS = require('../events');
 const { BALANCE } = require('./config');
 const { CHOICES, PHASES, FEAST_EVERY_DAYS, ITEMS } = require('./choices');
+const { EFFECTS } = require('./effects');
 
 const chance = (p) => Math.random() < p;
 const randomFrom = (list) => list[Math.floor(Math.random() * list.length)];
@@ -36,13 +37,14 @@ function weightedRandom(list, weightOf) {
 }
 
 /**
- * Pick a random template from a group in events.json and fill in {placeholders}.
+ * Pick a random template and fill in {placeholders}. `story` is a group name in
+ * events.js, or a list of templates (written straight into choices.js).
  * `used` remembers templates already picked this phase so they don't repeat.
  */
-function fillTemplate(group, vars, used = new Set()) {
-  const templates = EVENTS[group] || [];
+function fillTemplate(story, vars, used = new Set()) {
+  const templates = Array.isArray(story) ? story : EVENTS[story] || [];
   const fresh = templates.filter((t) => !used.has(t));
-  const text = randomFrom(fresh.length ? fresh : templates) || `[no "${group}" templates] {name}`;
+  const text = randomFrom(fresh.length ? fresh : templates) || `[no "${story}" templates] {name}`;
   used.add(text);
   return text.replace(/\{(\w+)\}/g, (match, key) => (vars[key] !== undefined ? vars[key] : match));
 }
@@ -76,12 +78,22 @@ function createPlayer(name, isBot = false) {
   };
 }
 
-/** Give a random item the player doesn't have yet. Returns its story name. */
-function giveRandomItem(player) {
-  const missing = Object.keys(ITEMS).filter((type) => !player.items.includes(type));
-  const type = randomFrom(missing.length ? missing : Object.keys(ITEMS));
+/** Give an item (`type`, or a random one the player doesn't have yet). Returns its story name. */
+function giveItem(player, type) {
+  if (!type) {
+    const missing = Object.keys(ITEMS).filter((t) => !player.items.includes(t));
+    type = randomFrom(missing.length ? missing : Object.keys(ITEMS));
+  }
   if (!player.items.includes(type)) player.items.push(type);
   return randomFrom(ITEMS[type].names);
+}
+
+/** Take away an item (`type`, or a random one). Returns its story name, or null if they had none. */
+function takeItem(player, type) {
+  const taken = type ? (player.items.includes(type) ? type : null) : randomFrom(player.items);
+  if (!taken) return null;
+  player.items = player.items.filter((t) => t !== taken);
+  return randomFrom(ITEMS[taken].names);
 }
 
 function fightPower(player) {
@@ -92,13 +104,65 @@ function fightPower(player) {
 }
 
 /**
+ * Check choices.js, effects.js and events.js fit together, so a typo fails
+ * loudly when the server starts instead of quietly in the middle of a game.
+ */
+const CHOICE_KEYS = ['label', 'emoji', 'hint', 'find', 'visibility', 'fight', 'ambushable', 'killStory', 'allyChance',
+  'outcomes', 'onWin', 'afterPhase'];
+const ENGINE_STORIES = ['fight_win', 'ambush', 'fight_escape', 'medkit_saved', 'arena_event',
+  'ally_formed', 'ally_split', 'ally_betrayal'];
+
+function checkContent() {
+  const problems = [];
+  const checkStory = (where, story) => {
+    if (Array.isArray(story)) {
+      if (!story.length || story.some((t) => typeof t !== 'string')) problems.push(`${where}: a story list must hold at least one text`);
+    } else if (!Array.isArray(EVENTS[story]) || !EVENTS[story].length) {
+      problems.push(`${where}: no "${story}" group in events.js`);
+    }
+  };
+
+  for (const group of ENGINE_STORIES) checkStory('engine', group);
+  for (const group of new Set(Object.values(EFFECTS).map((e) => e.story))) checkStory('effects.js', group);
+
+  for (const [id, c] of Object.entries(CHOICES)) {
+    const at = `choices.js "${id}"`;
+    for (const key of Object.keys(c)) if (!CHOICE_KEYS.includes(key)) problems.push(`${at}: unknown setting "${key}"`);
+    for (const key of ['label', 'emoji']) if (typeof c[key] !== 'string') problems.push(`${at}: needs a ${key}`);
+    for (const key of ['find', 'visibility', 'fight']) if (typeof c[key] !== 'number') problems.push(`${at}: ${key} must be a number`);
+    if (c.allyChance !== undefined && !(c.allyChance >= 0 && c.allyChance <= 1)) problems.push(`${at}: allyChance must be between 0 and 1`);
+    if (c.killStory) checkStory(at, c.killStory);
+    for (const list of ['outcomes', 'onWin', 'afterPhase']) {
+      if (c[list] === undefined) continue;
+      if (!Array.isArray(c[list])) { problems.push(`${at}: ${list} must be a list`); continue; }
+      c[list].forEach((o, i) => {
+        const where = `${at} ${list}[${i}]`;
+        if (!EFFECTS[o.effect]) problems.push(`${where}: unknown effect "${o.effect}" (see src/effects.js)`);
+        if (o.chance !== undefined && !(o.chance >= 0 && o.chance <= 1)) problems.push(`${where}: chance must be between 0 and 1`);
+        if (o.item !== undefined && !ITEMS[o.item]) problems.push(`${where}: unknown item "${o.item}"`);
+        if (o.story !== undefined) checkStory(where, o.story);
+        if (o.safeStory !== undefined) checkStory(where, o.safeStory);
+      });
+    }
+  }
+
+  for (const [type, phase] of Object.entries(PHASES)) {
+    for (const id of phase.options) if (!CHOICES[id]) problems.push(`PHASES.${type}: unknown option "${id}"`);
+    if (!phase.options.includes(phase.defaultChoice)) problems.push(`PHASES.${type}: defaultChoice must be one of its options`);
+  }
+
+  if (problems.length) throw new Error('Problems in the game content:\n  - ' + problems.join('\n  - '));
+}
+checkContent();
+
+/**
  * Resolve one phase. Every living player must have `choice` set.
  * Mutates the players (alive, items, alliances, stats) and returns
- *   { events: [{ text, involved: [playerId, ...] }], deaths: [player, ...] }
+ *   { events: [{ text, involved: [playerId, ...], deadly }], deaths: [player, ...] }
  *
- * Order: betrayals -> new alliances -> encounters -> solo events -> arena event
- * -> bonus items -> alliance timers. Each player normally gets one "main" event
- * per phase (an arena event can add a second one).
+ * Order: betrayals -> alliances -> encounters -> outcomes for everyone else
+ * -> arena event -> afterPhase outcomes -> alliance timers. Each player normally
+ * gets one "main" event per phase (alliances and the arena can add more).
  */
 function resolvePhase(allPlayers, phase) {
   const byId = new Map(allPlayers.map((p) => [p.id, p]));
@@ -118,14 +182,12 @@ function resolvePhase(allPlayers, phase) {
 
   const choiceOf = (p) => CHOICES[p.choice];
   const allyOf = (p) => (p.allyId ? byId.get(p.allyId) : null);
-  // The events.json group to use: the choice's own (see `stories` in choices.js) or the generic one.
-  const storyFor = (p, kind, generic) => (choiceOf(p).stories && choiceOf(p).stories[kind]) || generic;
 
   // Add a story event. involved[0] fills {name}, involved[1] fills {target}.
   // Every death is told right after tryKill(), so an event is `deadly` when
   // someone died since the previous event (the host screen fires a cannon).
-  function tell(group, involved, vars = {}) {
-    const text = fillTemplate(group, { name: involved[0].name, target: involved[1]?.name, ...vars }, usedTemplates);
+  function tell(story, involved, vars = {}) {
+    const text = fillTemplate(story, { name: involved[0].name, target: involved[1]?.name, ...vars }, usedTemplates);
     const deadly = deaths.length > deathsTold;
     deathsTold = deaths.length;
     events.push({ text, involved: involved.map((p) => p.id), deadly });
@@ -159,9 +221,33 @@ function resolvePhase(allPlayers, phase) {
     return 'died';
   }
 
+  // What effects (src/effects.js) get to work with.
+  const game = {
+    tell,
+    story: (outcome, fallback) => outcome.story || fallback,
+    kill: tryKill,
+    giveItem,
+    takeItem,
+    phase,
+    danger,
+    living,
+  };
+
+  // Roll an outcome from choices.js; true if it happens.
+  function rolls(p, outcome) {
+    const effect = EFFECTS[outcome.effect];
+    const base = outcome.chance === undefined ? 1 : outcome.chance;
+    return chance(effect.chance ? effect.chance(base, p, game) : base);
+  }
+  const run = (p, outcome) => EFFECTS[outcome.effect].run(game, p, outcome);
+  // onWin / afterPhase: each outcome in the list is rolled on its own.
+  function runEach(p, list) {
+    for (const outcome of list || []) if (p.alive && rolls(p, outcome)) run(p, outcome);
+  }
+
   // `forced` fights (arena events) can't end with both escaping.
   function resolveFight(attacker, defender, forced = false) {
-    const ambush = !!choiceOf(defender).vulnerable;
+    const ambush = !!choiceOf(defender).ambushable;
     if (!ambush && !forced && chance(BALANCE.escapeChance)) return tell('fight_escape', [attacker, defender]);
 
     const a = fightPower(attacker) * (ambush ? BALANCE.ambushBonus : 1);
@@ -171,8 +257,8 @@ function resolvePhase(allPlayers, phase) {
 
     const result = tryKill(loser, winner);
     if (result === 'died') {
-      tell(storyFor(winner, 'kill', ambush && attackerWins ? 'ambush' : 'fight_win'), [winner, loser]);
-      if (choiceOf(winner).winLoot) tell(storyFor(winner, 'item', 'found_item'), [winner], { item: giveRandomItem(winner) });
+      tell(choiceOf(winner).killStory || (ambush && attackerWins ? 'ambush' : 'fight_win'), [winner, loser]);
+      runEach(winner, choiceOf(winner).onWin);
     }
     else if (result === 'saved') tell('medkit_saved', [loser, winner]);
     else tell('fight_escape', [attacker, defender]);
@@ -191,7 +277,7 @@ function resolvePhase(allPlayers, phase) {
     else tell('ally_split', [p, ally]);
   }
 
-  // 2. New alliances: pair up players who looked for allies.
+  // 2. New alliances: pair up players whose choice has an allyChance, at random.
   const seekers = shuffle(living.filter((p) => !busy.has(p.id) && !p.allyId && choiceOf(p).allyChance));
   for (let i = 0; i + 1 < seekers.length; i += 2) {
     const [a, b] = [seekers[i], seekers[i + 1]];
@@ -217,21 +303,11 @@ function resolvePhase(allPlayers, phase) {
     resolveFight(hunter, target);
   }
 
-  // 4. Solo events for everyone else: an accident, an item, or harmless flavor.
+  // 4. Everyone else: the first of their choice's `outcomes` that rolls, or nothing.
   for (const p of living) {
     if (!p.alive || busy.has(p.id)) continue;
-    const c = choiceOf(p);
-    const risk = c.risk * danger * (p.items.includes('food') ? BALANCE.foodRiskFactor : 1);
-    if (chance(risk)) {
-      const result = tryKill(p, null);
-      if (result === 'died') tell(storyFor(p, 'death', 'flavor_death'), [p]);
-      else if (result === 'saved') tell('medkit_saved', [p]);
-      else tell(storyFor(p, 'safe', 'flavor_safe'), [p]);
-    } else if (chance(c.item)) {
-      tell(storyFor(p, 'item', 'found_item'), [p], { item: giveRandomItem(p) });
-    } else {
-      tell(storyFor(p, 'safe', 'flavor_safe'), [p]);
-    }
+    const outcome = (choiceOf(p).outcomes || []).find((o) => rolls(p, o)) || { effect: 'nothing' };
+    run(p, outcome);
   }
 
   // 5. Arena event: if nobody has died for too long, force two tributes to fight.
@@ -244,10 +320,8 @@ function resolvePhase(allPlayers, phase) {
     }
   }
 
-  // 6. Bonus items (e.g. the Feast) for those brave (and alive) enough.
-  for (const p of living) {
-    if (p.alive && choiceOf(p).bonusItem) tell(storyFor(p, 'bonus', 'feast_reward'), [p], { item: giveRandomItem(p) });
-  }
+  // 6. afterPhase outcomes (e.g. the Feast's reward) for those still alive.
+  for (const p of living) runEach(p, choiceOf(p).afterPhase);
 
   // 7. Alliance timers (handle each pair once).
   for (const p of living) {

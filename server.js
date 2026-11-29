@@ -2,11 +2,12 @@
  * Hunger Games Simulator: entry point and networking.
  *
  *   src/config.js   settings and balancing numbers
- *   src/choices.js  player options, phases, items
+ *   src/choices.js  player options, phases, items (guide: CHOICES.md)
+ *   src/effects.js  what choice outcomes do (find an item, accident, ...)
  *   src/engine.js   phase resolution and stories (no networking)
  *   src/rooms.js    room state, phase lifecycle, per-client views
  *   server.js       Express + Socket.IO handlers (this file)
- *   events.json     story text templates
+ *   events.js     story text templates
  */
 'use strict';
 

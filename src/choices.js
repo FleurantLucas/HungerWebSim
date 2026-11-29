@@ -1,41 +1,127 @@
 /**
  * What players can do: the options, which phases offer them, and the items.
- * To add an option, add it to CHOICES and list its id in a phase's `options`.
+ * Step-by-step guide with examples: CHOICES.md
  */
 'use strict';
 
 /**
- * Every option a player can pick. Numbers are probabilities (0..1) or multipliers.
- *   find        chance to go looking for someone this phase
+ * Every option a player can pick.
+ *
+ *   label, emoji, hint   what the phone shows
+ *
+ * Encounters (two tributes meeting):
+ *   find        chance (0..1) to go looking for someone this phase
  *   visibility  how easy you are to find (used as a weight AND as a roll)
  *   fight       fighting strength multiplier
- *   risk        chance of a deadly accident when nothing else happens to you
- *   item        chance to find an item when nothing else happens to you
- *   vulnerable  if someone finds you, it's an ambush (attacker gets a bonus)
- *   allyChance  chance to team up with another player who picked an ally option
- *   bonusItem   survivors who picked this get a free item at the end of the phase
- *   winLoot     if you win a fight, you also grab an item (story: `item`)
- *   stories     optional: use your own events.json groups instead of the generic ones.
- *               Keys: kill (you won a fight), item, safe, death, bonus.
+ *   ambushable  if someone finds you, it's an ambush (the attacker gets a bonus)
+ *   killStory   events.js group told when you win a fight (default: fight_win / ambush)
+ *
+ * Alliances:
+ *   allyChance  tributes who picked an option with allyChance are paired up at random;
+ *               each pair teams up with this chance (the lower of the two)
+ *
+ * Outcomes, each a list of { effect, chance, story, ...extra }:
+ *   outcomes    if nothing else happened to you this phase: rolled in order, the FIRST one
+ *               that hits happens. If none hits, `nothing` happens.
+ *   onWin       after you win a fight: EACH one is rolled
+ *   afterPhase  at the end of the phase, if you're still alive: EACH one is rolled
+ *
+ *   effect  one of the effects in src/effects.js: nothing, item, accident, lose_item
+ *   chance  0..1, default 1 (always)
+ *   story   events.js group name, or a list of templates written right here
  */
 const CHOICES = {
-  // The Bloodbath (phase 1)
-  cornucopia: { label: 'Run to the Cornucopia', emoji: '⚔️', hint: 'The best gear, and everyone wants it', find: 0.8, visibility: 0.9, fight: 1.0, risk: 0.12, item: 0.8, winLoot: true,
-    stories: { kill: 'cornucopia_kill', item: 'cornucopia_item', safe: 'cornucopia_safe', death: 'cornucopia_death' } },
-  flee:       { label: 'Flee',                  emoji: '🏃', hint: 'Run for the trees',                    find: 0.05, visibility: 0.2, fight: 0.7, risk: 0.04, item: 0.25,
-    stories: { item: 'flee_item', safe: 'flee_safe', death: 'flee_death' } },
-  // Day
-  hunt:   { label: 'Hunt',            emoji: '🏹', hint: 'Go looking for trouble',  find: 0.8,  visibility: 0.6,  fight: 1.0, risk: 0.06, item: 0.05 },
-  hide:   { label: 'Hide',            emoji: '🌿', hint: 'Stay out of sight',       find: 0.05, visibility: 0.25, fight: 0.6, risk: 0.03, item: 0, vulnerable: true },
-  gather: { label: 'Gather supplies', emoji: '🎒', hint: 'Look for useful items',   find: 0.15, visibility: 0.5,  fight: 0.8, risk: 0.08, item: 0.5 },
-  allies: { label: 'Look for allies', emoji: '🤝', hint: 'Team up with someone',    find: 0.1,  visibility: 0.45, fight: 0.8, risk: 0.05, item: 0.1, allyChance: 0.75 },
-  // Night
-  watch:  { label: 'Keep watch',      emoji: '👀', hint: 'Hard to surprise',        find: 0.1,  visibility: 0.3,  fight: 1.1, risk: 0.05, item: 0 },
-  sleep:  { label: 'Sleep',           emoji: '😴', hint: 'Rest... and hope',        find: 0,    visibility: 0.35, fight: 0.5, risk: 0.03, item: 0, vulnerable: true },
-  sneak:  { label: 'Sneak around',    emoji: '🥷', hint: 'Prowl in the dark',       find: 0.6,  visibility: 0.5,  fight: 0.9, risk: 0.1,  item: 0.2 },
-  // The Feast
-  feast:  { label: 'Go to the Feast', emoji: '🍗', hint: 'High risk, high reward',  find: 0.7,  visibility: 0.9,  fight: 1.0, risk: 0.15, item: 0.6, bonusItem: true,
-    stories: { bonus: 'feast_reward' } },
+  // --- The Bloodbath (phase 1) ---
+  cornucopia: {
+    label: 'Run to the Cornucopia', emoji: '⚔️', hint: 'The best gear, and everyone wants it',
+    find: 0.8, visibility: 0.9, fight: 1.0,
+    killStory: 'cornucopia_kill',
+    onWin: [{ effect: 'item', story: 'cornucopia_item' }],
+    outcomes: [
+      { effect: 'accident', chance: 0.12, story: 'cornucopia_death', safeStory: 'cornucopia_safe' },
+      { effect: 'item', chance: 0.8, story: 'cornucopia_item' },
+      { effect: 'nothing', story: 'cornucopia_safe' },
+    ],
+  },
+  flee: {
+    label: 'Flee', emoji: '🏃', hint: 'Run for the trees',
+    find: 0.05, visibility: 0.2, fight: 0.7,
+    outcomes: [
+      { effect: 'accident', chance: 0.04, story: 'flee_death', safeStory: 'flee_safe' },
+      { effect: 'item', chance: 0.25, story: 'flee_item' },
+      { effect: 'nothing', story: 'flee_safe' },
+    ],
+  },
+
+  // --- Day ---
+  hunt: {
+    label: 'Hunt', emoji: '🏹', hint: 'Go looking for trouble',
+    find: 0.8, visibility: 0.6, fight: 1.0,
+    outcomes: [
+      { effect: 'accident', chance: 0.06 },
+      { effect: 'item', chance: 0.05 },
+    ],
+  },
+  hide: {
+    label: 'Hide', emoji: '🌿', hint: 'Stay out of sight',
+    find: 0.05, visibility: 0.25, fight: 0.6, ambushable: true,
+    outcomes: [
+      { effect: 'accident', chance: 0.03 },
+    ],
+  },
+  gather: {
+    label: 'Gather supplies', emoji: '🎒', hint: 'Look for useful items',
+    find: 0.15, visibility: 0.5, fight: 0.8,
+    outcomes: [
+      { effect: 'accident', chance: 0.08 },
+      { effect: 'item', chance: 0.5 },
+    ],
+  },
+  allies: {
+    label: 'Look for allies', emoji: '🤝', hint: 'Team up with someone',
+    find: 0.1, visibility: 0.45, fight: 0.8,
+    allyChance: 0.75,
+    outcomes: [
+      { effect: 'accident', chance: 0.05 },
+      { effect: 'item', chance: 0.1 },
+    ],
+  },
+
+  // --- Night ---
+  watch: {
+    label: 'Keep watch', emoji: '👀', hint: 'Hard to surprise',
+    find: 0.1, visibility: 0.3, fight: 1.1,
+    outcomes: [
+      { effect: 'accident', chance: 0.05 },
+    ],
+  },
+  sleep: {
+    label: 'Sleep', emoji: '😴', hint: 'Rest... and hope',
+    find: 0, visibility: 0.35, fight: 0.5, ambushable: true,
+    outcomes: [
+      { effect: 'accident', chance: 0.03 },
+    ],
+  },
+  sneak: {
+    label: 'Sneak around', emoji: '🥷', hint: 'Prowl in the dark',
+    find: 0.6, visibility: 0.5, fight: 0.9,
+    outcomes: [
+      { effect: 'accident', chance: 0.1 },
+      { effect: 'lose_item', chance: 0.06 },
+      { effect: 'item', chance: 0.2 },
+    ],
+  },
+
+  // --- The Feast ---
+  feast: {
+    label: 'Go to the Feast', emoji: '🍗', hint: 'High risk, high reward',
+    find: 0.7, visibility: 0.9, fight: 1.0,
+    outcomes: [
+      { effect: 'accident', chance: 0.15 },
+      { effect: 'item', chance: 0.6 },
+    ],
+    afterPhase: [{ effect: 'item', story: 'feast_reward' }],
+  },
 };
 
 /**
