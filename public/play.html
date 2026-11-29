@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Play · Hunger Games Simulator</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <p id="connection" class="muted center">Connecting…</p>
+
+    <!-- Step 1: room code -->
+    <section id="screen-code" class="screen stack" hidden>
+      <h1 class="center">Join a game</h1>
+      <form id="code-form" class="stack">
+        <input id="code-input" class="code-input" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters">
+        <button type="submit">Next</button>
+      </form>
+      <p id="code-error" class="error center"></p>
+    </section>
+
+    <!-- Step 2: name -->
+    <section id="screen-name" class="screen stack" hidden>
+      <h1 class="center">What's your name?</h1>
+      <p class="muted center">Room <strong id="name-room"></strong></p>
+      <form id="name-form" class="stack">
+        <input id="name-input" maxlength="20" placeholder="Your name" autocomplete="off">
+        <div id="district-picker" hidden>
+          <label for="district-select" class="muted">Your district</label>
+          <select id="district-select"></select>
+        </div>
+        <button type="submit">Enter the arena</button>
+      </form>
+      <button id="back-to-code" class="secondary">Back</button>
+      <p id="name-error" class="error center"></p>
+    </section>
+
+    <!-- Status bar shown during the game -->
+    <div id="status" class="panel" hidden>
+      <strong id="status-name"></strong> · <span id="status-district"></span> · <span id="status-alive"></span>
+      <div id="status-extra" class="muted"></div>
+    </div>
+
+    <!-- Lobby -->
+    <section id="screen-lobby" class="screen center" hidden>
+      <h1>You're in, <span id="lobby-name"></span>!</h1>
+      <p class="headline" id="lobby-district"></p>
+      <div id="lobby-district-picker" class="panel" hidden>
+        <label for="lobby-district-select" class="muted">Change district</label>
+        <select id="lobby-district-select"></select>
+      </div>
+      <p class="muted">Waiting for the host to start the games…</p>
+      <div class="panel">
+        <ul id="lobby-players" class="chips" style="justify-content: center;"></ul>
+      </div>
+    </section>
+
+    <!-- Choosing during a phase -->
+    <section id="screen-choose" class="screen" hidden>
+      <div class="center">
+        <h1 id="choose-phase"></h1>
+        <div class="countdown" id="choose-countdown"></div>
+        <p class="muted">Tap to choose. You can change your mind until time runs out.</p>
+      </div>
+      <div id="choices" class="choices"></div>
+    </section>
+
+    <!-- Phase in progress, but we're dead -->
+    <section id="screen-spectate" class="screen center" hidden>
+      <h1 id="spectate-phase"></h1>
+      <div class="countdown" id="spectate-countdown"></div>
+      <p class="muted"><span id="spectate-chosen"></span> tributes have decided.</p>
+    </section>
+
+    <!-- After a phase is resolved -->
+    <section id="screen-result" class="screen" hidden>
+      <div id="result-pending" class="center">
+        <h1>⏳</h1>
+        <p class="headline">The story unfolds…</p>
+        <p class="muted">Watch the big screen!</p>
+      </div>
+      <div id="result-ready">
+        <p id="result-headline" class="headline center"></p>
+        <ul id="my-events" class="events"></ul>
+        <p class="muted center">Waiting for the host to continue…</p>
+      </div>
+    </section>
+
+    <!-- Game over -->
+    <section id="screen-ended" class="screen center" hidden>
+      <h1 id="ended-title" style="font-size: 2.2rem;"></h1>
+      <p id="ended-sub" class="muted"></p>
+      <a class="button secondary" href="play.html" id="play-again">Join another game</a>
+    </section>
+
+    <!-- Event feed for spectators and at the end -->
+    <section id="feed-section" hidden style="margin-top: 24px;">
+      <h2>📜 What happened</h2>
+      <div id="feed"></div>
+    </section>
+  </main>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+    const STORAGE_KEY = 'hungersim.player';
+    const $ = (sel) => document.querySelector(sel);
+
+    let state = null;
+    let localDeadline = 0;
+    let pendingCode = null; // room code entered in step 1
+
+    // --- Remembering who we are --------------------------------------------
+    // localStorage survives closing the browser; sessionStorage is per tab and
+    // survives refreshes. A tab that has sessionStorage "owns" the player and may
+    // take it over; a fresh tab only resumes if the player isn't connected
+    // elsewhere (so several test tabs in one browser can be different players).
+    function loadIdentity() {
+      try {
+        const own = JSON.parse(sessionStorage.getItem(STORAGE_KEY));
+        if (own) return { ...own, takeover: true };
+        const shared = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        return shared ? { ...shared, takeover: false } : null;
+      } catch { return null; }
+    }
+    function saveIdentity(code, playerId) {
+      const data = JSON.stringify({ code, playerId });
+      try { sessionStorage.setItem(STORAGE_KEY, data); localStorage.setItem(STORAGE_KEY, data); } catch {}
+    }
+    function forgetIdentity() {
+      try { sessionStorage.removeItem(STORAGE_KEY); localStorage.removeItem(STORAGE_KEY); } catch {}
+    }
+
+    socket.on('connect', () => {
+      $('#connection').hidden = true;
+      const saved = loadIdentity();
+      if (!saved) return state || showJoin();
+      socket.emit('player:resume', saved, (res) => {
+        if (res.ok) return saveIdentity(res.code, res.playerId);
+        if (res.error === 'not-found') forgetIdentity();
+        state = null;
+        showJoin();
+      });
+    });
+    socket.on('disconnect', () => {
+      $('#connection').hidden = false;
+      $('#connection').textContent = 'Connection lost, reconnecting…';
+    });
+    socket.on('room:closed', () => {
+      forgetIdentity();
+      state = null;
+      showJoin();
+      $('#code-error').textContent = 'That room was closed.';
+    });
+    socket.on('state', (s) => { state = s; render(); });
+
+    // --- Joining -------------------------------------------------------------
+    function show(screen) {
+      document.querySelectorAll('.screen').forEach((el) => { el.hidden = el.id !== 'screen-' + screen; });
+    }
+
+    function showJoin() {
+      $('#status').hidden = true;
+      $('#feed-section').hidden = true;
+      show('code');
+      const fromUrl = new URLSearchParams(location.search).get('code');
+      if (fromUrl && !$('#code-input').value) $('#code-input').value = fromUrl.toUpperCase();
+    }
+
+    $('#code-form').onsubmit = (e) => {
+      e.preventDefault();
+      const code = $('#code-input').value.trim().toUpperCase();
+      socket.emit('room:check', { code }, (res) => {
+        if (!res.ok) { $('#code-error').textContent = res.error; return; }
+        $('#code-error').textContent = '';
+        pendingCode = res.code;
+        $('#name-room').textContent = res.code;
+        fillDistrictSelect($('#district-select'), res.districts, '', '🎲 Surprise me');
+        $('#district-picker').hidden = !res.districtChoice;
+        show('name');
+        $('#name-input').focus();
+      });
+    };
+
+    $('#name-form').onsubmit = (e) => {
+      e.preventDefault();
+      const district = $('#district-picker').hidden ? null : $('#district-select').value;
+      socket.emit('player:join', { code: pendingCode, name: $('#name-input').value, district }, (res) => {
+        if (!res.ok) { $('#name-error').textContent = res.error; return; }
+        $('#name-error').textContent = '';
+        saveIdentity(res.code, res.playerId);
+      });
+    };
+
+    $('#back-to-code').onclick = () => show('code');
+
+    $('#lobby-district-select').onchange = (e) => socket.emit('player:setDistrict', { district: e.target.value });
+
+    // Fill a <select> with districts. `emptyLabel` adds a first "no preference" option.
+    function fillDistrictSelect(select, districts, selected, emptyLabel) {
+      const options = districts.map((name, index) => new Option(name, index));
+      if (emptyLabel) options.unshift(new Option(emptyLabel, ''));
+      select.replaceChildren(...options);
+      select.value = selected;
+    }
+
+    // --- Rendering -------------------------------------------------------------
+    function li(text, className) {
+      const el = document.createElement('li');
+      el.textContent = text;
+      if (className) el.className = className;
+      return el;
+    }
+
+    function render() {
+      const { me } = state;
+      const inGame = state.state !== 'lobby';
+
+      $('#status').hidden = !inGame;
+      $('#status-name').textContent = me.name;
+      $('#status-district').textContent = me.districtName;
+      $('#status-alive').textContent = me.alive ? '❤️ Alive' : '💀 Fallen (spectating)';
+      const extra = [];
+      if (me.alive && me.items.length) extra.push(me.items.join('  '));
+      if (me.alive && me.ally) extra.push(`🤝 Allied with ${me.ally}`);
+      $('#status-extra').textContent = extra.join(' · ');
+
+      if (state.state === 'lobby') renderLobby();
+      if (state.state === 'phase') me.alive ? renderChoose() : renderSpectate();
+      if (state.state === 'results') renderResult();
+      if (state.state === 'ended') renderEnded();
+      renderFeed();
+    }
+
+    function renderLobby() {
+      show('lobby');
+      $('#lobby-name').textContent = state.me.name;
+      $('#lobby-district').textContent = `🏳️ ${state.me.districtName}`;
+      $('#lobby-district-picker').hidden = !state.districtChoice;
+      if (state.districtChoice && document.activeElement !== $('#lobby-district-select')) {
+        fillDistrictSelect($('#lobby-district-select'), state.districts, String(state.me.district));
+      }
+      $('#lobby-players').replaceChildren(...state.lobbyPlayers.map((p) => li(`${p.name} · ${p.district}`)));
+    }
+
+    function renderChoose() {
+      show('choose');
+      localDeadline = Date.now() + state.phase.remainingMs;
+      $('#choose-phase').textContent = state.phase.name;
+      $('#choices').replaceChildren(...state.options.map((opt) => {
+        const button = document.createElement('button');
+        button.className = 'choice' + (state.me.choice === opt.id ? ' selected' : '');
+        const emoji = document.createElement('span');
+        emoji.className = 'emoji';
+        emoji.textContent = opt.emoji;
+        const label = document.createElement('span');
+        label.textContent = opt.label;
+        const hint = document.createElement('span');
+        hint.className = 'hint';
+        hint.textContent = opt.hint;
+        label.append(hint);
+        button.append(emoji, label);
+        button.onclick = () => {
+          // Highlight right away; the server confirms with the next state update.
+          document.querySelectorAll('.choice').forEach((b) => b.classList.remove('selected'));
+          button.classList.add('selected');
+          socket.emit('player:choose', { choice: opt.id });
+        };
+        return button;
+      }));
+      updateCountdown();
+    }
+
+    function renderSpectate() {
+      show('spectate');
+      localDeadline = Date.now() + state.phase.remainingMs;
+      $('#spectate-phase').textContent = state.phase.name;
+      $('#spectate-chosen').textContent = `${state.phase.chosenCount} / ${state.phase.aliveCount}`;
+      updateCountdown();
+    }
+
+    function renderResult() {
+      show('result');
+      const r = state.results;
+      $('#result-pending').hidden = !r.pending;
+      $('#result-ready').hidden = !!r.pending;
+      if (r.pending) return;
+      $('#result-headline').textContent = r.headline;
+      $('#my-events').replaceChildren(...r.myEvents.map((text) => li(text)));
+    }
+
+    function renderEnded() {
+      show('ended');
+      const mine = state.standings.find((p) => p.name === state.me.name);
+      const winner = state.standings.find((p) => p.alive);
+      if (state.endedEarly) {
+        $('#ended-title').textContent = '⏹ The host ended the game';
+        $('#ended-sub').textContent = state.me.alive
+          ? `You survived, with ${mine.kills} kill${mine.kills === 1 ? '' : 's'}.`
+          : `You finished #${mine.place}.`;
+      } else if (state.me.alive) {
+        $('#ended-title').textContent = `🏆 You won for ${mine.district}!`;
+        $('#ended-sub').textContent = `${mine.kills} kill${mine.kills === 1 ? '' : 's'}, survived ${mine.phasesSurvived} phases.`;
+      } else {
+        $('#ended-title').textContent = `You finished #${mine.place}`;
+        $('#ended-sub').textContent = winner ? `${winner.name} of ${winner.district} is the victor.` : 'Nobody survived.';
+      }
+    }
+
+    function renderFeed() {
+      const feed = state.feed;
+      $('#feed-section').hidden = !feed || feed.length === 0;
+      if (!feed) return;
+      // Newest phase first
+      $('#feed').replaceChildren(...[...feed].reverse().map((entry) => {
+        const section = document.createElement('div');
+        const title = document.createElement('h3');
+        title.textContent = entry.phaseName;
+        const list = document.createElement('ul');
+        list.className = 'events';
+        list.append(...entry.events.map((text) => li(text)));
+        if (entry.fallen.length) list.append(li('💀 Fallen: ' + entry.fallen.join(', ')));
+        section.append(title, list);
+        return section;
+      }));
+    }
+
+    function updateCountdown() {
+      if (!state || state.state !== 'phase') return;
+      const secs = Math.ceil(Math.max(0, localDeadline - Date.now()) / 1000);
+      $('#choose-countdown').textContent = secs;
+      $('#spectate-countdown').textContent = secs;
+    }
+    setInterval(updateCountdown, 250);
+  </script>
+</body>
+</html>

@@ -1,0 +1,298 @@
+/**
+ * Rooms: in-memory room state, the phase lifecycle (start -> close -> resolve
+ * -> next) and what each client is allowed to see. Talks to clients only
+ * through sendState() / deleteRoom(), using the Socket.IO server given to init().
+ */
+'use strict';
+
+const crypto = require('crypto');
+const { SETTINGS } = require('./config');
+const { CHOICES, PHASES, ITEMS } = require('./choices');
+const { randomFrom, shuffle, getPhaseInfo, resolvePhase, getStandings } = require('./engine');
+
+let io = null;
+/** Called once by server.js with the Socket.IO server. */
+function init(socketServer) {
+  io = socketServer;
+}
+
+const rooms = new Map(); // code -> room
+const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O (and no digits)
+
+function newRoomCode() {
+  let code;
+  do {
+    code = Array.from({ length: 4 }, () => randomFrom(CODE_LETTERS)).join('');
+  } while (rooms.has(code));
+  return code;
+}
+
+function createRoom() {
+  const room = {
+    code: newRoomCode(),
+    hostId: crypto.randomUUID(),  // secret the host's browser keeps to reclaim the room
+    hostSocketId: null,
+    players: new Map(),           // playerId -> player
+    state: 'lobby',               // 'lobby' | 'phase' | 'results' | 'ended'
+    phaseSeconds: SETTINGS.defaultPhaseSeconds,
+    autoReveal: true,             // host screen shows events by itself, or one per click
+    districts: [...SETTINGS.defaultDistricts],
+    customDistricts: false,       // true once the host typed their own district names
+    districtChoice: true,         // players pick their district (false = random)
+    phase: null,                  // { number, type, name, quietPhases, deadline }
+    quietPhases: 0,               // phases in a row without a death (raises tension)
+    lastRecapPhase: 0,
+    endedEarly: false,            // the host stopped the game before there was a winner            // phase number of the last "fallen tributes" recap
+    results: null,                // last resolved phase, see closePhase()
+    log: [],                      // every resolved phase, for the spectator feed
+    phaseTimer: null,
+    lastActivity: Date.now(),
+  };
+  rooms.set(room.code, room);
+  return room;
+}
+
+const livingPlayers = (room) => [...room.players.values()].filter((p) => p.alive);
+const touch = (room) => { room.lastActivity = Date.now(); };
+
+// --- Districts ---------------------------------------------------------------
+
+const districtName = (room, index) => room.districts[index] || '';
+const isValidDistrict = (room, index) => Number.isInteger(index) && index >= 0 && index < room.districts.length;
+
+/** Put a player in a random district among the emptiest ones, so districts stay balanced. */
+function assignRandomDistrict(room, player) {
+  const counts = room.districts.map(() => 0);
+  for (const p of room.players.values()) if (p !== player && isValidDistrict(room, p.district)) counts[p.district]++;
+  const fewest = Math.min(...counts);
+  player.district = randomFrom(counts.map((c, i) => i).filter((i) => counts[i] === fewest));
+}
+
+/** Host's "Randomize districts" button: reassign everyone, balanced. */
+function shuffleDistricts(room) {
+  for (const p of room.players.values()) p.district = null;
+  for (const p of shuffle([...room.players.values()])) assignRandomDistrict(room, p);
+}
+
+/** Replace the district list (null = defaults). Returns an error string or nothing. */
+function setDistricts(room, names) {
+  let list = [...SETTINGS.defaultDistricts];
+  if (names) {
+    list = [];
+    for (const raw of Array.isArray(names) ? names : String(names).split('\n')) {
+      const name = String(raw).trim().replace(/\s+/g, ' ').slice(0, SETTINGS.maxDistrictNameLength);
+      const duplicate = list.some((n) => n.toLowerCase() === name.toLowerCase());
+      if (name && !duplicate) list.push(name);
+    }
+    if (list.length < 1) return 'Enter at least one district name';
+    if (list.length > SETTINGS.maxDistricts) return `At most ${SETTINGS.maxDistricts} districts`;
+  }
+  room.districts = list;
+  room.customDistricts = !!names;
+  // Players whose district no longer exists get a new random one.
+  for (const p of room.players.values()) if (!isValidDistrict(room, p.district)) assignRandomDistrict(room, p);
+}
+
+function startPhase(room) {
+  const number = room.phase ? room.phase.number + 1 : 1;
+  room.phase = { ...getPhaseInfo(number), quietPhases: room.quietPhases, deadline: Date.now() + room.phaseSeconds * 1000 };
+  room.state = 'phase';
+  room.results = null;
+
+  const options = PHASES[room.phase.type].options;
+  for (const p of livingPlayers(room)) p.choice = p.isBot ? randomFrom(options) : null;
+
+  room.phaseTimer = setTimeout(() => closePhase(room), room.phaseSeconds * 1000);
+  if (!closePhaseIfEveryoneChose(room)) sendState(room);
+}
+
+function closePhaseIfEveryoneChose(room) {
+  if (room.state !== 'phase' || livingPlayers(room).some((p) => !p.choice)) return false;
+  closePhase(room);
+  return true;
+}
+
+function closePhase(room) {
+  if (room.state !== 'phase') return;
+  clearTimeout(room.phaseTimer);
+
+  const defaultChoice = PHASES[room.phase.type].defaultChoice;
+  for (const p of livingPlayers(room)) if (!p.choice) p.choice = defaultChoice;
+
+  const { events, deaths } = resolvePhase([...room.players.values()], room.phase);
+  room.quietPhases = deaths.length ? 0 : room.quietPhases + 1;
+  const gameOver = livingPlayers(room).length <= 1;
+  const recap = PHASES[room.phase.type].fallenRecap || gameOver ? buildRecap(room) : null;
+
+  room.results = {
+    phaseNumber: room.phase.number,
+    phaseName: room.phase.name,
+    events,
+    fallen: deaths.map((p) => p.name),
+    gameOver,
+    revealed: false, // players' phones show their outcome once the host screen says it's done
+    recap,
+  };
+  room.log.push({ phaseNumber: room.phase.number, phaseName: room.phase.name, events: events.map((e) => e.text), fallen: room.results.fallen });
+  room.state = 'results';
+  sendState(room);
+}
+
+/**
+ * End-of-day recap: everyone who fell since the last recap, in district order
+ * (like the faces in the night sky). Played by public/fallen.js on the host screen.
+ */
+function buildRecap(room) {
+  const fallen = [...room.players.values()]
+    .filter((p) => !p.alive && p.diedInPhase > room.lastRecapPhase)
+    .sort((a, b) => (a.district - b.district) || (a.diedInPhase - b.diedInPhase))
+    .map((p) => ({ name: p.name, district: districtName(room, p.district) }));
+  room.lastRecapPhase = room.phase.number;
+  return { title: `Day ${Math.ceil(room.phase.number / 2)}`, fallen };
+}
+
+/** The host screen finished revealing this phase's events (auto or by clicking). */
+function markRevealed(room, phaseNumber) {
+  if (room.state === 'results' && room.results.phaseNumber === phaseNumber) room.results.revealed = true;
+}
+
+/** Host clicked "Next": either start the next phase or show the winner. */
+function advance(room) {
+  if (room.state !== 'results') return 'Nothing to advance';
+  if (room.results.gameOver) {
+    room.state = 'ended';
+  } else {
+    startPhase(room);
+  }
+}
+
+/** Host clicked "End game": stop now. Everyone still alive counts as a survivor. */
+function endGame(room) {
+  if (room.state !== 'phase' && room.state !== 'results') return 'The game is not running';
+  clearTimeout(room.phaseTimer);
+  room.endedEarly = livingPlayers(room).length > 1;
+  room.state = 'ended';
+}
+
+function deleteRoom(room) {
+  clearTimeout(room.phaseTimer);
+  const sockets = [room.hostSocketId, ...[...room.players.values()].map((p) => p.socketId)];
+  for (const id of sockets) if (id) io.to(id).emit('room:closed');
+  rooms.delete(room.code);
+}
+
+// --- What each client is allowed to see ------------------------------------
+
+function phaseView(room) {
+  if (!room.phase) return null;
+  const living = livingPlayers(room);
+  return {
+    number: room.phase.number,
+    name: room.phase.name,
+    type: room.phase.type,
+    remainingMs: Math.max(0, room.phase.deadline - Date.now()),
+    chosenCount: living.filter((p) => p.choice).length,
+    aliveCount: living.length,
+  };
+}
+
+function hostView(room) {
+  const r = room.results;
+  return {
+    role: 'host',
+    code: room.code,
+    state: room.state,
+    endedEarly: room.endedEarly,
+    phaseSeconds: room.phaseSeconds,
+    minPlayers: SETTINGS.minPlayers,
+    allowBots: SETTINGS.allowBots,
+    revealDelayMs: SETTINGS.revealDelayMs,
+    autoReveal: room.autoReveal,
+    districts: room.districts,
+    customDistricts: room.customDistricts,
+    districtChoice: room.districtChoice,
+    players: [...room.players.values()].map((p) => ({
+      id: p.id, name: p.name, district: p.district, alive: p.alive, isBot: p.isBot, connected: p.isBot || !!p.socketId,
+    })),
+    phase: phaseView(room),
+    results: r && {
+      phaseNumber: r.phaseNumber, phaseName: r.phaseName, events: r.events.map((e) => ({ text: e.text, deadly: e.deadly })),
+      fallen: r.fallen, gameOver: r.gameOver, revealed: r.revealed, recap: r.recap,
+    },
+    standings: standingsView(room),
+  };
+}
+
+function playerView(room, me) {
+  const r = room.results;
+  const revealed = !!r && (room.state === 'ended' || r.revealed);
+  const ally = me.allyId && room.players.get(me.allyId);
+
+  let results = null;
+  if (r && !revealed) results = { pending: true, phaseName: r.phaseName };
+  if (r && revealed) {
+    let headline;
+    if (me.diedInPhase === r.phaseNumber) headline = me.killedBy ? `You were killed by ${me.killedBy}.` : `You died during ${r.phaseName}.`;
+    else if (me.alive) headline = `You survived ${r.phaseName}!`;
+    else headline = 'You are spectating.';
+    results = {
+      phaseName: r.phaseName,
+      headline,
+      myEvents: r.events.filter((e) => e.involved.includes(me.id)).map((e) => e.text),
+      fallen: r.fallen,
+      gameOver: r.gameOver,
+    };
+  }
+
+  const canChoose = room.state === 'phase' && me.alive;
+  return {
+    role: 'player',
+    code: room.code,
+    state: room.state,
+    endedEarly: room.endedEarly,
+    me: {
+      id: me.id,
+      name: me.name,
+      alive: me.alive,
+      choice: me.choice,
+      items: me.items.map((t) => `${ITEMS[t].emoji} ${ITEMS[t].label}`),
+      ally: ally ? ally.name : null,
+      district: me.district,
+      districtName: districtName(room, me.district),
+    },
+    lobbyPlayers: room.state === 'lobby'
+      ? [...room.players.values()].map((p) => ({ name: p.name, district: districtName(room, p.district) }))
+      : null,
+    districts: room.districts,
+    districtChoice: room.districtChoice,
+    phase: phaseView(room),
+    options: canChoose
+      ? PHASES[room.phase.type].options.map((id) => ({ id, label: CHOICES[id].label, emoji: CHOICES[id].emoji, hint: CHOICES[id].hint }))
+      : null,
+    results,
+    // Dead players (and everyone at the end) get the whole story, minus anything not yet revealed.
+    feed: !me.alive || room.state === 'ended'
+      ? room.log.filter((entry) => revealed || !r || entry.phaseNumber !== r.phaseNumber)
+      : null,
+    standings: standingsView(room),
+  };
+}
+
+function standingsView(room) {
+  if (room.state !== 'ended') return null;
+  return getStandings(room.players.values()).map((s) => ({ ...s, district: districtName(room, s.district) }));
+}
+
+/** Send every connected client in the room its own view of the game. */
+function sendState(room) {
+  if (room.hostSocketId) io.to(room.hostSocketId).emit('state', hostView(room));
+  for (const p of room.players.values()) {
+    if (p.socketId) io.to(p.socketId).emit('state', playerView(room, p));
+  }
+}
+
+module.exports = {
+  rooms, init, createRoom, touch, livingPlayers,
+  startPhase, closePhaseIfEveryoneChose, markRevealed, advance, endGame, deleteRoom, sendState,
+  isValidDistrict, assignRandomDistrict, shuffleDistricts, setDistricts,
+};
