@@ -30,7 +30,8 @@ const BALANCE = {
   maxDeathShare: 0.6,    // at most 60% of the living can die in one phase
   // Keeping things eventful: each phase in a row without a death adds tension.
   tensionBoost: 0.15,    // per quiet phase, added to everyone's find and visibility chances
-  forceFightAfter: 2,    // after this many quiet phases, an arena event forces a fight
+  forceFightAfter: 2,    // after this many quiet phases, the arena forces two tributes to fight
+  arenaEventChance: 0.35, // chance a day or night brings an arena event (storm, fire...; see src/arenaEvents.js)
 };
 
 const BOT_NAMES = ['Bot Pickles', 'Bot Waffles', 'Bot Nugget', 'Bot Turnip', 'Bot Biscuit',

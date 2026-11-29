@@ -60,6 +60,13 @@
     <section id="screen-choose" class="screen" hidden>
       <div class="center">
         <h1 id="choose-phase"></h1>
+        <div id="choose-arena-event" class="arena-banner" hidden>
+          <div class="arena-emoji"></div>
+          <div>
+            <h2 class="arena-name"></h2>
+            <p class="arena-description"></p>
+          </div>
+        </div>
         <div class="countdown" id="choose-countdown"></div>
         <p class="muted">Tap to choose. You can change your mind until time runs out.</p>
       </div>
@@ -255,6 +262,13 @@
       show('choose');
       localDeadline = Date.now() + state.phase.remainingMs;
       $('#choose-phase').textContent = state.phase.name;
+      const event = state.phase.arenaEvent;
+      $('#choose-arena-event').hidden = !event;
+      if (event) {
+        $('#choose-arena-event .arena-emoji').textContent = event.emoji;
+        $('#choose-arena-event .arena-name').textContent = event.name;
+        $('#choose-arena-event .arena-description').textContent = event.description;
+      }
       $('#choices').replaceChildren(...state.options.map((opt) => {
         const button = document.createElement('button');
         button.className = 'choice' + (state.me.choice === opt.id ? ' selected' : '');
@@ -323,7 +337,7 @@
       $('#feed').replaceChildren(...[...feed].reverse().map((entry) => {
         const section = document.createElement('div');
         const title = document.createElement('h3');
-        title.textContent = entry.phaseName;
+        title.textContent = entry.phaseName + (entry.arenaEvent ? ` · ${entry.arenaEvent.emoji} ${entry.arenaEvent.name}` : '');
         const list = document.createElement('ul');
         list.className = 'events';
         list.append(...entry.events.map((text) => li(text)));

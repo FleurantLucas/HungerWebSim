@@ -7,8 +7,11 @@
 
 const crypto = require('crypto');
 const { SETTINGS } = require('./config');
-const { CHOICES, PHASES, ITEMS } = require('./choices');
-const { randomFrom, shuffle, getPhaseInfo, resolvePhase, getStandings } = require('./engine');
+const { PHASES, ITEMS } = require('./choices');
+const { ARENA_EVENTS } = require('./arenaEvents');
+const {
+  randomFrom, shuffle, getPhaseInfo, drawArenaEvent, phaseOptions, getChoice, resolvePhase, getStandings,
+} = require('./engine');
 
 let io = null;
 /** Called once by server.js with the Socket.IO server. */
@@ -36,6 +39,8 @@ function createRoom() {
     state: 'lobby',               // 'lobby' | 'phase' | 'results' | 'ended'
     phaseSeconds: SETTINGS.defaultPhaseSeconds,
     autoReveal: true,             // host screen shows events by itself, or one per click
+    arenaEvents: true,            // storms, fires, mutants... can strike (src/arenaEvents.js)
+    lastArenaEvent: null,         // id of the last arena event, so the same one doesn't strike twice in a row
     districts: [...SETTINGS.defaultDistricts],
     customDistricts: false,       // true once the host typed their own district names
     districtChoice: true,         // players pick their district (false = random)
@@ -95,11 +100,14 @@ function setDistricts(room, names) {
 
 function startPhase(room) {
   const number = room.phase ? room.phase.number + 1 : 1;
-  room.phase = { ...getPhaseInfo(number), quietPhases: room.quietPhases, deadline: Date.now() + room.phaseSeconds * 1000 };
+  const info = getPhaseInfo(number);
+  const arenaEvent = room.arenaEvents ? drawArenaEvent(info.type, room.lastArenaEvent) : null;
+  if (arenaEvent) room.lastArenaEvent = arenaEvent;
+  room.phase = { ...info, arenaEvent, quietPhases: room.quietPhases, deadline: Date.now() + room.phaseSeconds * 1000 };
   room.state = 'phase';
   room.results = null;
 
-  const options = PHASES[room.phase.type].options;
+  const { options } = phaseOptions(room.phase);
   for (const p of livingPlayers(room)) p.choice = p.isBot ? randomFrom(options) : null;
 
   room.phaseTimer = setTimeout(() => closePhase(room), room.phaseSeconds * 1000);
@@ -116,7 +124,7 @@ function closePhase(room) {
   if (room.state !== 'phase') return;
   clearTimeout(room.phaseTimer);
 
-  const defaultChoice = PHASES[room.phase.type].defaultChoice;
+  const { defaultChoice } = phaseOptions(room.phase);
   for (const p of livingPlayers(room)) if (!p.choice) p.choice = defaultChoice;
 
   const { events, deaths } = resolvePhase([...room.players.values()], room.phase);
@@ -127,13 +135,14 @@ function closePhase(room) {
   room.results = {
     phaseNumber: room.phase.number,
     phaseName: room.phase.name,
+    arenaEvent: arenaEventView(room.phase.arenaEvent),
     events,
     fallen: deaths.map((p) => p.name),
     gameOver,
     revealed: false, // players' phones show their outcome once the host screen says it's done
     recap,
   };
-  room.log.push({ phaseNumber: room.phase.number, phaseName: room.phase.name, events: events.map((e) => e.text), fallen: room.results.fallen });
+  room.log.push({ phaseNumber: room.phase.number, phaseName: room.phase.name, arenaEvent: room.results.arenaEvent, events: events.map((e) => e.text), fallen: room.results.fallen });
   room.state = 'results';
   sendState(room);
 }
@@ -183,6 +192,12 @@ function deleteRoom(room) {
 
 // --- What each client is allowed to see ------------------------------------
 
+/** Name, emoji and description of an arena event (or null), for the screens. */
+function arenaEventView(id) {
+  const event = id && ARENA_EVENTS[id];
+  return event ? { name: event.name, emoji: event.emoji, description: event.description } : null;
+}
+
 function phaseView(room) {
   if (!room.phase) return null;
   const living = livingPlayers(room);
@@ -190,6 +205,8 @@ function phaseView(room) {
     number: room.phase.number,
     name: room.phase.name,
     type: room.phase.type,
+    arenaEvent: arenaEventView(room.phase.arenaEvent),
+    options: phaseOptions(room.phase).options.map((id) => `${getChoice(id).emoji} ${getChoice(id).label}`),
     remainingMs: Math.max(0, room.phase.deadline - Date.now()),
     chosenCount: living.filter((p) => p.choice).length,
     aliveCount: living.length,
@@ -208,6 +225,7 @@ function hostView(room) {
     allowBots: SETTINGS.allowBots,
     revealDelayMs: SETTINGS.revealDelayMs,
     autoReveal: room.autoReveal,
+    arenaEvents: room.arenaEvents,
     districts: room.districts,
     customDistricts: room.customDistricts,
     districtChoice: room.districtChoice,
@@ -216,7 +234,7 @@ function hostView(room) {
     })),
     phase: phaseView(room),
     results: r && {
-      phaseNumber: r.phaseNumber, phaseName: r.phaseName, events: r.events.map((e) => ({ text: e.text, deadly: e.deadly })),
+      phaseNumber: r.phaseNumber, phaseName: r.phaseName, arenaEvent: r.arenaEvent, events: r.events.map((e) => ({ text: e.text, deadly: e.deadly })),
       fallen: r.fallen, gameOver: r.gameOver, revealed: r.revealed, recap: r.recap,
     },
     standings: standingsView(room),
@@ -267,7 +285,7 @@ function playerView(room, me) {
     districtChoice: room.districtChoice,
     phase: phaseView(room),
     options: canChoose
-      ? PHASES[room.phase.type].options.map((id) => ({ id, label: CHOICES[id].label, emoji: CHOICES[id].emoji, hint: CHOICES[id].hint }))
+      ? phaseOptions(room.phase).options.map((id) => ({ id, label: getChoice(id).label, emoji: getChoice(id).emoji, hint: getChoice(id).hint }))
       : null,
     results,
     // Dead players (and everyone at the end) get the whole story, minus anything not yet revealed.

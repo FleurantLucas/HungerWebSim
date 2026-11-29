@@ -151,6 +151,27 @@ input.code-input { text-transform: uppercase; letter-spacing: 0.4em; text-align:
 .events li.pop { animation: pop 0.5s ease-out; }
 @keyframes pop { from { opacity: 0; transform: translateY(12px) scale(0.97); } to { opacity: 1; transform: none; } }
 
+/* Arena event banner (storm, fire...) on the phase screens */
+.arena-banner {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  text-align: left;
+  margin: 12px 0;
+  padding: 16px;
+  border: 2px solid var(--danger);
+  border-radius: var(--radius);
+  background: #2e1a18;
+}
+.arena-banner .arena-emoji { font-size: 3rem; line-height: 1; }
+.arena-banner .arena-name { margin-bottom: 4px; }
+.arena-banner .arena-description { margin: 0; color: var(--muted); }
+.arena-banner .arena-options { margin-top: 12px; }
+body.host .arena-banner { padding: 24px 28px; margin: 20px 0; }
+body.host .arena-banner .arena-emoji { font-size: 6rem; }
+body.host .arena-banner .arena-name { font-size: 2.4rem; }
+body.host .arena-banner .arena-description { font-size: 1.5rem; }
+
 /* Host lobby: room code next to the join QR code */
 .join-panel { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-around; gap: 16px; }
 .qr { display: block; width: 220px; margin: 0 auto 8px; padding: 10px; background: #fff; border-radius: var(--radius); }

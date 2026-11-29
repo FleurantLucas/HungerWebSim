@@ -11,6 +11,12 @@ const EVENTS = require('../events');
 const { BALANCE } = require('./config');
 const { CHOICES, PHASES, FEAST_EVERY_DAYS, ITEMS } = require('./choices');
 const { EFFECTS } = require('./effects');
+const { ARENA_EVENTS } = require('./arenaEvents');
+
+// Every choice by id: the regular ones plus the ones arena events bring.
+const ALL_CHOICES = { ...CHOICES };
+for (const event of Object.values(ARENA_EVENTS)) Object.assign(ALL_CHOICES, event.choices);
+const getChoice = (id) => ALL_CHOICES[id];
 
 const chance = (p) => Math.random() < p;
 const randomFrom = (list) => list[Math.floor(Math.random() * list.length)];
@@ -58,6 +64,23 @@ function getPhaseInfo(number) {
   return { number, type: 'day', name: `Day ${day}` };
 }
 
+/**
+ * Maybe draw an arena event for a phase of this type (never the same one twice in a row).
+ * Returns its id, or null.
+ */
+function drawArenaEvent(type, previousId) {
+  const candidates = Object.keys(ARENA_EVENTS).filter((id) => ARENA_EVENTS[id].phases.includes(type) && id !== previousId);
+  if (!candidates.length || !chance(BALANCE.arenaEventChance)) return null;
+  return weightedRandom(candidates, (id) => ARENA_EVENTS[id].weight ?? 1);
+}
+
+/** The options of a phase: its arena event's choices if there is one, else the phase type's. */
+function phaseOptions(phase) {
+  const event = phase.arenaEvent && ARENA_EVENTS[phase.arenaEvent];
+  if (event) return { options: Object.keys(event.choices), defaultChoice: event.defaultChoice };
+  return { options: PHASES[phase.type].options, defaultChoice: PHASES[phase.type].defaultChoice };
+}
+
 function createPlayer(name, isBot = false) {
   return {
     id: crypto.randomUUID(),
@@ -97,19 +120,19 @@ function takeItem(player, type) {
 }
 
 function fightPower(player) {
-  let power = CHOICES[player.choice].fight;
+  let power = getChoice(player.choice).fight;
   if (player.items.includes('weapon')) power *= BALANCE.weaponBonus;
   if (player.allyId) power *= BALANCE.allyBonus;
   return power;
 }
 
 /**
- * Check choices.js, effects.js and events.js fit together, so a typo fails
+ * Check choices.js, arenaEvents.js, effects.js and events.js fit together, so a typo fails
  * loudly when the server starts instead of quietly in the middle of a game.
  */
 const CHOICE_KEYS = ['label', 'emoji', 'hint', 'find', 'visibility', 'fight', 'ambushable', 'killStory', 'allyChance',
   'outcomes', 'onWin', 'afterPhase'];
-const ENGINE_STORIES = ['fight_win', 'ambush', 'fight_escape', 'medkit_saved', 'arena_event',
+const ENGINE_STORIES = ['fight_win', 'ambush', 'fight_escape', 'medkit_saved', 'forced_fight',
   'ally_formed', 'ally_split', 'ally_betrayal'];
 
 function checkContent() {
@@ -125,8 +148,25 @@ function checkContent() {
   for (const group of ENGINE_STORIES) checkStory('engine', group);
   for (const group of new Set(Object.values(EFFECTS).map((e) => e.story))) checkStory('effects.js', group);
 
-  for (const [id, c] of Object.entries(CHOICES)) {
-    const at = `choices.js "${id}"`;
+  // [where it's defined, id, choice] for every choice, to check them all the same way.
+  const allChoices = Object.entries(CHOICES).map(([id, c]) => [`choices.js "${id}"`, id, c]);
+  const EVENT_KEYS = ['name', 'emoji', 'description', 'phases', 'weight', 'defaultChoice', 'choices'];
+  for (const [eventId, event] of Object.entries(ARENA_EVENTS)) {
+    const at = `arenaEvents.js "${eventId}"`;
+    for (const key of Object.keys(event)) if (!EVENT_KEYS.includes(key)) problems.push(`${at}: unknown setting "${key}"`);
+    for (const key of ['name', 'emoji', 'description']) if (typeof event[key] !== 'string') problems.push(`${at}: needs a ${key}`);
+    if (!Array.isArray(event.phases) || event.phases.some((t) => !PHASES[t])) {
+      problems.push(`${at}: phases must be a list of phase types (${Object.keys(PHASES).join(', ')})`);
+    }
+    if (!event.choices || !Object.keys(event.choices).length) { problems.push(`${at}: needs choices`); continue; }
+    if (!event.choices[event.defaultChoice]) problems.push(`${at}: defaultChoice must be one of its choices`);
+    for (const [id, c] of Object.entries(event.choices)) {
+      if (allChoices.some(([, other]) => other === id)) problems.push(`${at}: choice id "${id}" is already used, ids must be unique`);
+      allChoices.push([`${at} "${id}"`, id, c]);
+    }
+  }
+
+  for (const [at, , c] of allChoices) {
     for (const key of Object.keys(c)) if (!CHOICE_KEYS.includes(key)) problems.push(`${at}: unknown setting "${key}"`);
     for (const key of ['label', 'emoji']) if (typeof c[key] !== 'string') problems.push(`${at}: needs a ${key}`);
     for (const key of ['find', 'visibility', 'fight']) if (typeof c[key] !== 'number') problems.push(`${at}: ${key} must be a number`);
@@ -180,7 +220,7 @@ function resolvePhase(allPlayers, phase) {
   // Phases in a row without a death make everyone easier to find.
   const tension = (phase.quietPhases || 0) * BALANCE.tensionBoost;
 
-  const choiceOf = (p) => CHOICES[p.choice];
+  const choiceOf = (p) => getChoice(p.choice);
   const allyOf = (p) => (p.allyId ? byId.get(p.allyId) : null);
 
   // Add a story event. involved[0] fills {name}, involved[1] fills {target}.
@@ -310,12 +350,12 @@ function resolvePhase(allPlayers, phase) {
     run(p, outcome);
   }
 
-  // 5. Arena event: if nobody has died for too long, force two tributes to fight.
+  // 5. Forced fight: if nobody has died for too long, the arena pushes two tributes together.
   if (deaths.length === 0 && (phase.quietPhases || 0) >= BALANCE.forceFightAfter) {
     const [a, b] = shuffle(living.filter((p) => p.alive));
     if (b) {
       if (a.allyId === b.id) endAlliance(a); // only one can win
-      tell('arena_event', [a, b]);
+      tell('forced_fight', [a, b]);
       resolveFight(a, b, true);
     }
   }
@@ -349,4 +389,6 @@ function getStandings(players) {
     }));
 }
 
-module.exports = { randomFrom, shuffle, getPhaseInfo, createPlayer, resolvePhase, getStandings };
+module.exports = {
+  randomFrom, shuffle, getPhaseInfo, drawArenaEvent, phaseOptions, getChoice, createPlayer, resolvePhase, getStandings,
+};

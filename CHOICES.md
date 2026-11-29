@@ -2,15 +2,16 @@
 
 This guide covers what players can pick each phase, what each option leads to, and how to add your own.
 
-Three files are involved:
+Four files are involved:
 
 | File | What's in it |
 |---|---|
 | `src/choices.js` | The options (`CHOICES`), which phases offer them (`PHASES`), and the items (`ITEMS`) |
+| `src/arenaEvents.js` | Arena events (storm, fire, mutants...) and the options they bring |
 | `src/effects.js` | What an outcome *does*: find an item, have an accident, lose an item... |
 | `events.js` | The story text told on the big screen |
 
-Restart the server after any change (`node server.js`). The server checks that the three files fit together when it starts. A typo stops it right away with a message like this:
+Restart the server after any change (`node server.js`). The server checks that these files fit together when it starts. A typo stops it right away with a message like this:
 
 ```
 Error: Problems in the game content:
@@ -240,6 +241,47 @@ rope: { label: 'Rope', emoji: '🪢', names: ['a coil of rope', 'some vines'] },
 ```
 
 It can now be found by `item` outcomes and used as `item: 'rope'`. To make it *do* something, check `player.items.includes('rope')` in an effect, or in `fightPower()` in `src/engine.js`. That is how weapons work.
+
+### Add an arena event
+
+Arena events live in `src/arenaEvents.js`. When one strikes (35% of days and nights, `BALANCE.arenaEventChance` in `src/config.js`), its `choices` replace the phase's usual options. Players see the event's name and description on the big screen and their phone.
+
+The choices are written exactly like the ones in `CHOICES`. Keep their stories right next to them, so everything about the event sits in one place:
+
+```js
+quake: {
+  name: 'Earthquake', emoji: '🌋',
+  description: 'The ground splits open. Rocks rain down from the cliffs.',
+  phases: ['day', 'night'],      // when it can strike ('bloodbath' and 'feast' work too)
+  weight: 1,                     // optional: 2 = twice as likely to be the one drawn
+  defaultChoice: 'quake_open',   // for players who don't pick in time
+  choices: {
+    quake_open: {
+      label: 'Run to open ground', emoji: '🏞️', hint: 'Nothing to fall on you there',
+      find: 0.5, visibility: 0.8, fight: 1.0,
+      outcomes: [
+        { effect: 'accident', chance: 0.05, story: ['A crack opened right under {name}.'] },
+        { effect: 'nothing', story: ['{name} rode out the quake lying flat in a meadow.'] },
+      ],
+    },
+    quake_cave: {
+      label: 'Hide in a cave', emoji: '🕳️', hint: 'Solid rock... hopefully',
+      find: 0, visibility: 0.2, fight: 0.6, ambushable: true,
+      outcomes: [
+        { effect: 'accident', chance: 0.15, story: ['The cave collapsed on {name}.'] },
+        { effect: 'item', chance: 0.3, story: ['The quake uncovered {item}, and {name} grabbed it.'] },
+      ],
+    },
+  },
+},
+```
+
+A few rules:
+- **Unique ids:** choice ids must be unique across all choices, so prefix them with the event's id (`quake_...`).
+- **Bots** pick at random among the event's choices.
+- **The usual rules still apply:** encounters between tributes, alliances (`allyChance`), the death cap and forced fights all work during an event.
+
+To make events rarer or more common, change `BALANCE.arenaEventChance`. To stop one event from happening, remove it or set its `phases` to `[]`. Hosts can also switch arena events off in the lobby.
 
 ### General tuning
 

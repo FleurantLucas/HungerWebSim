@@ -4,6 +4,7 @@
  *   src/config.js   settings and balancing numbers
  *   src/choices.js  player options, phases, items (guide: CHOICES.md)
  *   src/effects.js  what choice outcomes do (find an item, accident, ...)
+ *   src/arenaEvents.js  storms, fires, mutants... and the choices they bring
  *   src/engine.js   phase resolution and stories (no networking)
  *   src/rooms.js    room state, phase lifecycle, per-client views
  *   server.js       Express + Socket.IO handlers (this file)
@@ -16,8 +17,7 @@ const http = require('http');
 const express = require('express');
 const { Server } = require('socket.io');
 const { SETTINGS, BOT_NAMES } = require('./src/config');
-const { PHASES } = require('./src/choices');
-const { createPlayer } = require('./src/engine');
+const { createPlayer, phaseOptions } = require('./src/engine');
 const {
   rooms, init, createRoom, touch, startPhase, closePhaseIfEveryoneChose, markRevealed, advance, endGame, deleteRoom, sendState,
   isValidDistrict, assignRandomDistrict, shuffleDistricts, setDistricts,
@@ -100,6 +100,7 @@ io.on('connection', (socket) => {
   // autoReveal can change at any time; the rest only in the lobby.
   hostAction('host:settings', (room, settings) => {
     if ('autoReveal' in settings) room.autoReveal = !!settings.autoReveal;
+    if ('arenaEvents' in settings) room.arenaEvents = !!settings.arenaEvents; // takes effect from the next phase
     const lobbyOnly = ['phaseSeconds', 'districts', 'districtChoice'].filter((key) => key in settings);
     if (lobbyOnly.length && room.state !== 'lobby') return 'That can only be changed in the lobby';
     if ('phaseSeconds' in settings) {
@@ -195,7 +196,7 @@ io.on('connection', (socket) => {
     const player = room && room.players.get(socket.data.playerId);
     if (!player || socket.data.role !== 'player' || player.socketId !== socket.id) return reply(cb, { ok: false });
     if (room.state !== 'phase' || !player.alive) return reply(cb, { ok: false, error: 'You cannot choose right now' });
-    if (!PHASES[room.phase.type].options.includes(choice)) return reply(cb, { ok: false, error: 'Invalid choice' });
+    if (!phaseOptions(room.phase).options.includes(choice)) return reply(cb, { ok: false, error: 'Invalid choice' });
     player.choice = choice;
     touch(room);
     reply(cb, { ok: true });

@@ -37,6 +37,8 @@
         </div>
         <label class="switch"><input type="checkbox" class="auto-reveal"> Auto-reveal story events</label>
         <p class="muted small-text">Off: click (or press Space) to show each event yourself.</p>
+        <label class="switch"><input type="checkbox" id="arena-events"> Arena events</label>
+        <p class="muted small-text">Storms, fires, mutant wolves... Some days and nights, the arena strikes and players get different choices to survive it.</p>
         <label class="switch"><input type="checkbox" id="sound"> Sound (music and cannons)</label>
         <p class="muted small-text">At the end of each night, the fallen are shown in the night sky.
           Put your own music at <code>public/audio/fallen.mp3</code>, or an original synthesized anthem plays.</p>
@@ -66,6 +68,14 @@
     <!-- Phase in progress -->
     <section id="screen-phase" class="screen center" hidden>
       <h1 id="phase-name"></h1>
+      <div id="phase-arena-event" class="arena-banner" hidden>
+        <div class="arena-emoji"></div>
+        <div>
+          <h2 class="arena-name"></h2>
+          <p class="arena-description"></p>
+          <ul class="arena-options chips"></ul>
+        </div>
+      </div>
       <div id="countdown" class="countdown"></div>
       <p class="headline"><span id="chosen-count"></span> tributes have decided</p>
       <div class="panel">
@@ -226,6 +236,7 @@
       $('#custom-districts').hidden = !custom;
       if (document.activeElement !== $('#district-names')) $('#district-names').value = state.districts.join('\n');
       $('#district-choice').checked = state.districtChoice;
+      $('#arena-events').checked = state.arenaEvents;
 
       $('#add-bot').hidden = !state.allowBots;
       const enough = state.players.length >= state.minPlayers;
@@ -238,6 +249,14 @@
       const phase = state.phase;
       localDeadline = Date.now() + phase.remainingMs;
       $('#phase-name').textContent = phase.name;
+      const event = phase.arenaEvent;
+      $('#phase-arena-event').hidden = !event;
+      if (event) {
+        $('#phase-arena-event .arena-emoji').textContent = event.emoji;
+        $('#phase-arena-event .arena-name').textContent = event.name;
+        $('#phase-arena-event .arena-description').textContent = event.description;
+        $('#phase-arena-event .arena-options').replaceChildren(...phase.options.map((label) => chip(label)));
+      }
       $('#chosen-count').textContent = `${phase.chosenCount} / ${phase.aliveCount}`;
       $('#phase-players').replaceChildren(...state.players.filter((p) => p.alive).map((p) =>
         chip(p.name, p.connected ? '' : 'offline')));
@@ -255,7 +274,7 @@
       if (!reveal || reveal.phaseNumber !== results.phaseNumber) {
         if (reveal) clearTimeout(reveal.timer);
         reveal = { phaseNumber: results.phaseNumber, results, index: 0, done: false, recapDone: false, timer: null };
-        $('#results-title').textContent = results.phaseName;
+        $('#results-title').textContent = results.phaseName + (results.arenaEvent ? ` · ${results.arenaEvent.emoji} ${results.arenaEvent.name}` : '');
         $('#event-list').replaceChildren();
         $('#fallen').hidden = true;
         $('#next').hidden = true;
@@ -417,6 +436,7 @@
     $('#districts-custom').onclick = () => { editingCustomDistricts = true; renderLobby(); $('#district-names').focus(); };
     $('#district-names').onchange = (e) => sendSettings({ districts: e.target.value });
     $('#district-choice').onchange = (e) => sendSettings({ districtChoice: e.target.checked });
+    $('#arena-events').onchange = (e) => sendSettings({ arenaEvents: e.target.checked });
     $('#shuffle-districts').onclick = () => socket.emit('host:shuffleDistricts', {}, alertOnError);
 
     $('#add-bot').onsubmit = (e) => {

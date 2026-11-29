@@ -11,6 +11,7 @@
  *
  * The comment above each group says when it's used and which placeholders it gets.
  * A line is never repeated within the same phase.
+ * Arena events (storms, fires...) keep their stories next to their choices, in src/arenaEvents.js.
  */
 'use strict';
 
@@ -128,9 +129,10 @@ module.exports = {
     '{name} was saved by their medkit. Sponsors are applauding.',
   ],
 
-  // An arena event: nobody died for 2 phases in a row (`BALANCE.forceFightAfter`),
-  // so the arena forces {name} and {target} together. Their fight's story follows right after.
-  arena_event: [
+  // A forced fight: nobody died for 2 phases in a row (`BALANCE.forceFightAfter`),
+  // so the arena pushes {name} and {target} together. Their fight's story follows right after.
+  // (Not the same thing as arena events like storms and fires: those live in src/arenaEvents.js.)
+  forced_fight: [
     'The organizers got bored. A wall of fire drove {name} and {target} straight into each other.',
     'A pack of mutant wolves herded {name} and {target} into the same clearing.',
     'The arena flooded, leaving {name} and {target} stranded on the same tiny hill.',

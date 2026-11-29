@@ -13,6 +13,7 @@ server.js          entry point: Express + Socket.IO handlers
 src/config.js      settings (timers, player limits) and balancing numbers
 src/choices.js     player options, what they lead to, which phases offer them, items
 src/effects.js     what an outcome does (find an item, accident, lose an item, ...)
+src/arenaEvents.js arena events (storm, fire, mutant wolves...) and the choices they bring
 src/engine.js      phase resolution and story text (no networking)
 src/rooms.js       room state, phase lifecycle, what each client sees
 events.js          story text, with a comment on when each group is used
@@ -68,6 +69,7 @@ You can turn off the bot button in production with `ALLOW_BOTS=false`.
 ## Host settings (in the lobby)
 
 - **Seconds per phase:** how long players have to choose.
+- **Arena events:** when on, some days and nights (35%, `BALANCE.arenaEventChance`) the arena strikes: a storm, a forest fire, mutant wolves, tracker jackers, poison fog, a freezing night or a supply drop. Its own choices replace the usual ones for that phase (in a storm: find shelter, climb a tree or brave it), and it's shown on the big screen and on the phones. It never happens in the Bloodbath or the Feast, nor twice in a row. You can switch it off mid-game; it takes effect from the next phase.
 - **Auto-reveal story events:** when on, the big screen shows the events one by one by itself. When off, the host clicks **Show next event** (or presses Space / → / Enter) for each one, which is good for reading them out loud. You can also flip this switch on the results screen during the game. Players' phones only show their own outcome once the host screen has revealed everything.
 - **Districts:** use the default *District 1–12* or type your own names, one per line (up to 24). Each player always belongs to a district, which shows in the lobby, on their phone, and in the final standings.
 - **Players choose their district:** when on, players pick a district when they enter their name (or pick "Surprise me"), and can change it in the lobby. When off, they're put in a random district, keeping districts balanced. **🎲 Randomize everyone's district** reshuffles everyone at any time before the game starts.
@@ -96,7 +98,7 @@ In the Bloodbath, players can only run to the Cornucopia or flee. The Cornucopia
 2. **Alliances:** players who picked "Look for allies" are paired up, and some pairs form an alliance. It lasts a few phases, and allies never attack each other.
 3. **Encounters:** in random order, players roll their `find` chance. If it succeeds, they pick a target (weighted by `visibility`), and the target is found if it fails a `visibility` roll. Then they fight, with odds of `power / (power + enemyPower)`. A weapon, an ally, or ambushing someone who is hiding or sleeping all boost power. Some fights end with both players escaping.
 4. **Outcomes:** everyone else gets one of their choice's `outcomes` (an accident, an item...) or a harmless flavor event. Accidents grow more likely each phase so games don't stall.
-5. **Arena event:** if nobody has died for 2 phases in a row (`BALANCE.forceFightAfter`), the arena forces two random tributes into a fight with no escape.
+5. **Forced fight:** if nobody has died for 2 phases in a row (`BALANCE.forceFightAfter`), the arena forces two random tributes into a fight with no escape.
 6. **After the phase:** `afterPhase` outcomes, like the Feast's free item for whoever survived it.
 7. **Alliance timers:** alliances that have run their course split up.
 
