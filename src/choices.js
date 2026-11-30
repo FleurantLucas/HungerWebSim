@@ -7,7 +7,8 @@
 /**
  * Every option a player can pick.
  *
- *   label, emoji, hint   what the phone shows
+ *   label, emoji, hint   what the phone shows. Texts can be translated: { en: 'Hide', fr: 'Se cacher' }
+ *                        (a plain text is used for every language; see src/i18n.js)
  *
  * Encounters (two tributes meeting):
  *   find        chance (0..1) to go looking for someone this phase
@@ -28,12 +29,14 @@
  *
  *   effect  one of the effects in src/effects.js: nothing, item, accident, lose_item
  *   chance  0..1, default 1 (always)
- *   story   events.js group name, or a list of templates written right here
+ *   story   events.js group name, or templates written right here: a list, or
+ *           { en: [...], fr: [...] } (see src/arenaEvents.js for examples)
  */
 const CHOICES = {
   // --- The Bloodbath (phase 1) ---
   cornucopia: {
-    label: 'Run to the Cornucopia', emoji: '⚔️', hint: 'The best gear, and everyone wants it',
+    label: { en: 'Run to the Cornucopia', fr: "Courir à la Corne d'abondance" }, emoji: '⚔️',
+    hint: { en: 'The best gear, and everyone wants it', fr: 'Le meilleur matériel, et tout le monde le veut' },
     find: 0.8, visibility: 0.9, fight: 1.0,
     killStory: 'cornucopia_kill',
     onWin: [{ effect: 'item', story: 'cornucopia_item' }],
@@ -44,7 +47,7 @@ const CHOICES = {
     ],
   },
   flee: {
-    label: 'Flee', emoji: '🏃', hint: 'Run for the trees',
+    label: { en: 'Flee', fr: 'Fuir' }, emoji: '🏃', hint: { en: 'Run for the trees', fr: 'Courir vers les arbres' },
     find: 0.05, visibility: 0.2, fight: 0.7,
     outcomes: [
       { effect: 'accident', chance: 0.04, story: 'flee_death', safeStory: 'flee_safe' },
@@ -55,7 +58,7 @@ const CHOICES = {
 
   // --- Day ---
   hunt: {
-    label: 'Hunt', emoji: '🏹', hint: 'Go looking for trouble',
+    label: { en: 'Hunt', fr: 'Chasser' }, emoji: '🏹', hint: { en: 'Go looking for trouble', fr: 'Aller au-devant des ennuis' },
     find: 0.8, visibility: 0.6, fight: 1.0,
     outcomes: [
       { effect: 'accident', chance: 0.06 },
@@ -63,14 +66,15 @@ const CHOICES = {
     ],
   },
   hide: {
-    label: 'Hide', emoji: '🌿', hint: 'Stay out of sight',
+    label: { en: 'Hide', fr: 'Se cacher' }, emoji: '🌿', hint: { en: 'Stay out of sight', fr: 'Rester hors de vue' },
     find: 0.05, visibility: 0.25, fight: 0.6, ambushable: true,
     outcomes: [
       { effect: 'accident', chance: 0.03 },
     ],
   },
   gather: {
-    label: 'Gather supplies', emoji: '🎒', hint: 'Look for useful items',
+    label: { en: 'Gather supplies', fr: 'Chercher des provisions' }, emoji: '🎒',
+    hint: { en: 'Look for useful items', fr: 'Trouver des objets utiles' },
     find: 0.15, visibility: 0.5, fight: 0.8,
     outcomes: [
       { effect: 'accident', chance: 0.08 },
@@ -78,7 +82,8 @@ const CHOICES = {
     ],
   },
   allies: {
-    label: 'Look for allies', emoji: '🤝', hint: 'Team up with someone',
+    label: { en: 'Look for allies', fr: 'Chercher des alliés' }, emoji: '🤝',
+    hint: { en: 'Team up with someone', fr: "Faire équipe avec quelqu'un" },
     find: 0.1, visibility: 0.45, fight: 0.8,
     allyChance: 0.75,
     outcomes: [
@@ -89,21 +94,21 @@ const CHOICES = {
 
   // --- Night ---
   watch: {
-    label: 'Keep watch', emoji: '👀', hint: 'Hard to surprise',
+    label: { en: 'Keep watch', fr: 'Monter la garde' }, emoji: '👀', hint: { en: 'Hard to surprise', fr: 'Difficile à surprendre' },
     find: 0.1, visibility: 0.3, fight: 1.1,
     outcomes: [
       { effect: 'accident', chance: 0.05 },
     ],
   },
   sleep: {
-    label: 'Sleep', emoji: '😴', hint: 'Rest... and hope',
+    label: { en: 'Sleep', fr: 'Dormir' }, emoji: '😴', hint: { en: 'Rest... and hope', fr: 'Se reposer... et espérer' },
     find: 0, visibility: 0.35, fight: 0.5, ambushable: true,
     outcomes: [
       { effect: 'accident', chance: 0.03 },
     ],
   },
   sneak: {
-    label: 'Sneak around', emoji: '🥷', hint: 'Prowl in the dark',
+    label: { en: 'Sneak around', fr: 'Rôder' }, emoji: '🥷', hint: { en: 'Prowl in the dark', fr: 'Se faufiler dans le noir' },
     find: 0.6, visibility: 0.5, fight: 0.9,
     outcomes: [
       { effect: 'accident', chance: 0.1 },
@@ -114,7 +119,8 @@ const CHOICES = {
 
   // --- The Feast ---
   feast: {
-    label: 'Go to the Feast', emoji: '🍗', hint: 'High risk, high reward',
+    label: { en: 'Go to the Feast', fr: 'Aller au Festin' }, emoji: '🍗',
+    hint: { en: 'High risk, high reward', fr: 'Gros risques, grosses récompenses' },
     find: 0.7, visibility: 0.9, fight: 1.0,
     outcomes: [
       { effect: 'accident', chance: 0.15 },
@@ -137,11 +143,33 @@ const PHASES = {
 };
 const FEAST_EVERY_DAYS = 3; // Day 3, Day 6, ... become "The Feast"
 
-/** Items. Players hold at most one of each type; `names` are just story flavor. */
+/**
+ * Items. Players hold at most one of each type. `label` is shown on the phone; `names` are
+ * story flavor, with their "a"/"some" (in French "un"/"une"/"des"). Keep the `fr` names line
+ * for line with the `en` ones.
+ */
 const ITEMS = {
-  weapon: { label: 'Weapon', emoji: '🗡️', names: ['a rusty machete', 'a bow and arrows', 'a spiked club', 'a trident', 'a slingshot'] },
-  food:   { label: 'Food',   emoji: '🍞', names: ['a bag of dried fruit', 'a loaf of bread', 'a suspicious can of beans', 'a smoked fish'] },
-  medkit: { label: 'Medkit', emoji: '🩹', names: ['a medkit', 'a jar of healing ointment', 'a roll of bandages'] },
+  weapon: {
+    label: { en: 'Weapon', fr: 'Arme' }, emoji: '🗡️',
+    names: {
+      en: ['a rusty machete', 'a bow and arrows', 'a spiked club', 'a trident', 'a slingshot'],
+      fr: ['une machette rouillée', 'un arc et des flèches', 'une massue cloutée', 'un trident', 'un lance-pierre'],
+    },
+  },
+  food: {
+    label: { en: 'Food', fr: 'Nourriture' }, emoji: '🍞',
+    names: {
+      en: ['a bag of dried fruit', 'a loaf of bread', 'a suspicious can of beans', 'a smoked fish'],
+      fr: ['un sachet de fruits secs', 'une miche de pain', 'une boîte de haricots douteuse', 'un poisson fumé'],
+    },
+  },
+  medkit: {
+    label: { en: 'Medkit', fr: 'Trousse de soins' }, emoji: '🩹',
+    names: {
+      en: ['a medkit', 'a jar of healing ointment', 'a roll of bandages'],
+      fr: ['une trousse de soins', 'un pot de pommade cicatrisante', 'un rouleau de bandages'],
+    },
+  },
 };
 
 module.exports = { CHOICES, PHASES, FEAST_EVERY_DAYS, ITEMS };

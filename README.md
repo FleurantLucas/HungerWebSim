@@ -15,10 +15,13 @@ src/choices.js     player options, what they lead to, which phases offer them, i
 src/effects.js     what an outcome does (find an item, accident, lose an item, ...)
 src/arenaEvents.js arena events (storm, fire, mutant wolves...) and the choices they bring
 src/engine.js      phase resolution and story text (no networking)
-src/rooms.js       room state, phase lifecycle, what each client sees
-events.js          story text, with a comment on when each group is used
-CHOICES.md         guide: editing and adding choices, outcomes and effects
+src/rooms.js       room state, phase lifecycle, what each client sees (in its language)
+src/i18n.js        languages (EN / FR) and the texts the server writes itself
+events.js          story text in English and French, with a comment on when each group is used
+CHOICES.md         guide: editing and adding choices, outcomes, effects and translations
 public/            index.html, host.html, play.html, style.css
+public/i18n.js     interface texts (EN / FR) and the language switch
+public/reset.js    the Reset button
 ```
 
 ## Run locally
@@ -41,7 +44,8 @@ Open http://localhost:3000.
 Things worth trying:
 - **Refresh a player tab mid-game.** It comes back as the same player. Each tab remembers its own player, so several tabs in one browser stay separate players.
 - **Refresh the host tab.** The room and game carry on.
-- **Start over with ↺ Reset** (top right of every page). It makes this browser forget the game it was hosting or playing (the Sound preference is kept). On the host screen, it also closes the room, so players go back to the join screen, and then opens a new room. On a phone, a player in the lobby leaves the room. Once the game has started, the player stays in the story, but the phone lets go and can join another game. The code is in `public/reset.js`.
+- **Language:** the **EN / FR** switch (top right of every page) changes that screen's language, even mid-game: the host screen and each phone choose their own. It starts in the browser's language and is remembered.
+- **Start over with ↺ Reset** (top right of every page). It makes this browser forget the game it was hosting or playing (the Sound and language preferences are kept). On the host screen, it also closes the room, so players go back to the join screen, and then opens a new room. On a phone, a player in the lobby leaves the room. Once the game has started, the player stays in the story, but the phone lets go and can join another game. The code is in `public/reset.js`.
 - **Test on real phones.** Make sure they're on the same Wi-Fi, then open the host screen at `http://<your-computer's-LAN-IP>:3000/host.html` and scan the QR code in the lobby. It goes straight to the name step for that room. (If the host screen is open on `localhost`, the QR code points to `localhost` too, which phones can't reach, so the lobby shows a warning.)
 
 You can turn off the bot button in production with `ALLOW_BOTS=false`.
@@ -55,7 +59,7 @@ You can turn off the bot button in production with `ALLOW_BOTS=false`.
 
 ## Customizing the game
 
-- **Story text:** edit `events.js`. Each group (`fight_win`, `ambush`, `flavor_death`, ...) is a list of sentences, with a comment above it saying when it's used and which placeholders it gets (`{name}`, `{target}`, `{item}`). Restart the server after editing.
+- **Story text:** edit `events.js`. Each group (`fight_win`, `ambush`, `flavor_death`, ...) has an English and a French list of sentences, with a comment above it saying when it's used and which placeholders it gets (`{name}`, `{target}`, `{item}`). Restart the server after editing. How translations work, and how to write French that works for every player: [CHOICES.md](CHOICES.md#translations-english--french).
 - **Choices, outcomes and phases:** see **[CHOICES.md](CHOICES.md)**. Each choice in `src/choices.js` lists what can happen to whoever picks it (accident, item, ...) with a chance and a story. The effects themselves live in `src/effects.js`. Typos (an unknown effect, a missing story group...) stop the server at startup with a clear message.
 - **Balancing:** the numbers on each choice in `src/choices.js`, plus `BALANCE` and `SETTINGS` in `src/config.js`.
 - **Resolution logic:** `resolvePhase()` in `src/engine.js`. It is a plain function with no networking, and you can call it from a script to simulate thousands of games:

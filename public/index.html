@@ -3,29 +3,32 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Hunger Games Simulator</title>
+  <title data-i18n="title.home">Hunger Games Simulator</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="/">🔥 Hunger Games Simulator</a>
-    <button type="button" class="reset-button" data-reset
-      data-confirm="Reset? This browser will forget any game it was hosting or playing.">↺ Reset</button>
+    <a class="brand" href="/">🔥 <span class="brand-text">Hunger Games Simulator</span></a>
+    <div class="topbar-actions">
+      <div class="lang-switch" data-lang-switch></div>
+      <button type="button" class="reset-button" data-reset data-i18n="reset" data-i18n-confirm="reset.home">↺ Reset</button>
+    </div>
   </header>
   <main class="center">
     <h1 class="title">🔥 Hunger Games Simulator</h1>
-    <p class="muted tagline">Pick wisely. Trust no one. Maybe trust one person.</p>
+    <p class="muted tagline" data-i18n="home.tagline">Pick wisely. Trust no one. Maybe trust one person.</p>
     <div class="home-options">
       <a class="home-option" href="play.html">
         <span class="home-emoji">📱</span>
-        <span><strong>Join a game</strong><span class="hint">On your phone, with the code from the big screen</span></span>
+        <span><strong data-i18n="home.join">Join a game</strong><span class="hint" data-i18n="home.joinHint">On your phone, with the code from the big screen</span></span>
       </a>
       <a class="home-option secondary" href="host.html">
         <span class="home-emoji">📺</span>
-        <span><strong>Host a game</strong><span class="hint">On the big screen everyone can see</span></span>
+        <span><strong data-i18n="home.host">Host a game</strong><span class="hint" data-i18n="home.hostHint">On the big screen everyone can see</span></span>
       </a>
     </div>
   </main>
+  <script src="i18n.js"></script>
   <script src="reset.js"></script>
 </body>
 </html>

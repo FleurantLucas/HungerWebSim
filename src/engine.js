@@ -12,6 +12,7 @@ const { BALANCE } = require('./config');
 const { CHOICES, PHASES, FEAST_EVERY_DAYS, ITEMS } = require('./choices');
 const { EFFECTS } = require('./effects');
 const { ARENA_EVENTS } = require('./arenaEvents');
+const { LANGUAGES, DEFAULT_LANG, isTranslated, inLang, perLang, fill, tAll } = require('./i18n');
 
 // Every choice by id: the regular ones plus the ones arena events bring.
 const ALL_CHOICES = { ...CHOICES };
@@ -42,26 +43,37 @@ function weightedRandom(list, weightOf) {
   return list[list.length - 1];
 }
 
-/**
- * Pick a random template and fill in {placeholders}. `story` is a group name in
- * events.js, or a list of templates (written straight into choices.js).
- * `used` remembers templates already picked this phase so they don't repeat.
- */
-function fillTemplate(story, vars, used = new Set()) {
-  const templates = Array.isArray(story) ? story : EVENTS[story] || [];
-  const fresh = templates.filter((t) => !used.has(t));
-  const text = randomFrom(fresh.length ? fresh : templates) || `[no "${story}" templates] {name}`;
-  used.add(text);
-  return text.replace(/\{(\w+)\}/g, (match, key) => (vars[key] !== undefined ? vars[key] : match));
+/** The templates of a story in one language. `story` is an events.js group name, or templates written in place. */
+function storyTemplates(story, lang) {
+  return inLang(typeof story === 'string' ? EVENTS[story] : story, lang) || [];
 }
 
-/** Phase 1 = Day 1, phase 2 = Night 1, phase 3 = Day 2, ... */
+/**
+ * Pick a random template and fill in {placeholders}, in every language at once:
+ * returns { en: '...', fr: '...' }. The same line number is used in every language
+ * (translations are written line for line), unless a language has a different
+ * number of lines. `used` remembers lines already picked this phase so they don't repeat.
+ */
+function storyText(story, vars, used = new Set()) {
+  const english = storyTemplates(story, DEFAULT_LANG);
+  const fresh = english.map((t, i) => i).filter((i) => !used.has(english[i]));
+  const index = randomFrom(fresh.length ? fresh : english.map((t, i) => i));
+  if (index === undefined) return perLang((lang) => fill(`[no "${story}" templates] {name}`, vars, lang));
+  used.add(english[index]);
+  return perLang((lang) => {
+    const templates = storyTemplates(story, lang);
+    const template = templates.length === english.length ? templates[index] : randomFrom(templates) || english[index];
+    return fill(template, vars, lang);
+  });
+}
+
+/** Phase 1 = Day 1, phase 2 = Night 1, phase 3 = Day 2, ... The name is in every language ({ en, fr }). */
 function getPhaseInfo(number) {
-  const day = Math.ceil(number / 2);
-  if (number === 1 && PHASES.bloodbath) return { number, type: 'bloodbath', name: 'The Bloodbath' };
-  if (number % 2 === 0) return { number, type: 'night', name: `Night ${day}` };
-  if (day % FEAST_EVERY_DAYS === 0) return { number, type: 'feast', name: `The Feast (Day ${day})` };
-  return { number, type: 'day', name: `Day ${day}` };
+  const n = Math.ceil(number / 2);
+  if (number === 1 && PHASES.bloodbath) return { number, type: 'bloodbath', name: tAll('phase.bloodbath') };
+  if (number % 2 === 0) return { number, type: 'night', name: tAll('phase.night', { n }) };
+  if (n % FEAST_EVERY_DAYS === 0) return { number, type: 'feast', name: tAll('phase.feast', { n }) };
+  return { number, type: 'day', name: tAll('phase.day', { n }) };
 }
 
 /**
@@ -95,10 +107,17 @@ function createPlayer(name, isBot = false) {
     allyPhasesLeft: 0,
     kills: 0,
     phasesSurvived: 0,
-    diedIn: null,       // phase name, e.g. "Night 2"
+    diedIn: null,       // phase name in every language, e.g. { en: 'Night 2', fr: 'Nuit 2' }
     diedInPhase: null,  // phase number
     killedBy: null,     // killer's name, or null for accidents
   };
+}
+
+/** A random story name for an item type, in every language (same line in each). */
+function itemName(type) {
+  const names = ITEMS[type].names;
+  const index = Math.floor(Math.random() * inLang(names, DEFAULT_LANG).length);
+  return perLang((lang) => inLang(names, lang)[index] ?? inLang(names, DEFAULT_LANG)[index]);
 }
 
 /** Give an item (`type`, or a random one the player doesn't have yet). Returns its story name. */
@@ -108,7 +127,7 @@ function giveItem(player, type) {
     type = randomFrom(missing.length ? missing : Object.keys(ITEMS));
   }
   if (!player.items.includes(type)) player.items.push(type);
-  return randomFrom(ITEMS[type].names);
+  return itemName(type);
 }
 
 /** Take away an item (`type`, or a random one). Returns its story name, or null if they had none. */
@@ -116,7 +135,7 @@ function takeItem(player, type) {
   const taken = type ? (player.items.includes(type) ? type : null) : randomFrom(player.items);
   if (!taken) return null;
   player.items = player.items.filter((t) => t !== taken);
-  return randomFrom(ITEMS[taken].names);
+  return itemName(taken);
 }
 
 function fightPower(player) {
@@ -137,12 +156,41 @@ const ENGINE_STORIES = ['fight_win', 'ambush', 'fight_escape', 'medkit_saved', '
 
 function checkContent() {
   const problems = [];
-  const checkStory = (where, story) => {
-    if (Array.isArray(story)) {
-      if (!story.length || story.some((t) => typeof t !== 'string')) problems.push(`${where}: a story list must hold at least one text`);
-    } else if (!Array.isArray(EVENTS[story]) || !EVENTS[story].length) {
-      problems.push(`${where}: no "${story}" group in events.js`);
+  const untranslated = []; // places with no French yet: plain texts, or { en } without fr (English is shown)
+  const placeholders = (texts) => new Set(texts.flatMap((t) => t.match(/\{\w+\}/g) || []));
+
+  // A text: a string, or { en: '...', fr: '...' }.
+  const checkText = (where, value) => {
+    if (typeof value === 'string') return untranslated.push(where);
+    if (!isTranslated(value) || typeof value[DEFAULT_LANG] !== 'string') return problems.push(`${where}: needs a text, or { en: '...', fr: '...' }`);
+    for (const [lang, text] of Object.entries(value)) {
+      if (!LANGUAGES.includes(lang)) problems.push(`${where}: unknown language "${lang}" (languages: ${LANGUAGES.join(', ')})`);
+      else if (typeof text !== 'string') problems.push(`${where}.${lang} must be a text`);
     }
+    if (LANGUAGES.some((lang) => value[lang] === undefined)) untranslated.push(where);
+  };
+
+  // A list of story lines: a list of texts, or { en: [...], fr: [...] }.
+  const checkLines = (where, value) => {
+    const isList = (list) => Array.isArray(list) && list.length && list.every((t) => typeof t === 'string');
+    if (Array.isArray(value)) {
+      if (!isList(value)) problems.push(`${where}: a story list must hold at least one text`);
+      return untranslated.push(where);
+    }
+    if (!isTranslated(value) || !isList(value[DEFAULT_LANG])) return problems.push(`${where}: needs a list of texts, or { en: [...], fr: [...] }`);
+    const allowed = placeholders(value[DEFAULT_LANG]);
+    for (const [lang, list] of Object.entries(value)) {
+      if (!LANGUAGES.includes(lang)) problems.push(`${where}: unknown language "${lang}" (languages: ${LANGUAGES.join(', ')})`);
+      else if (!isList(list)) problems.push(`${where}.${lang}: must be a list of at least one text`);
+      else for (const p of placeholders(list)) if (!allowed.has(p)) problems.push(`${where}.${lang}: uses ${p}, which the English lines never get`);
+    }
+    if (LANGUAGES.some((lang) => value[lang] === undefined)) untranslated.push(where);
+  };
+
+  for (const [group, lines] of Object.entries(EVENTS)) checkLines(`events.js "${group}"`, lines);
+  const checkStory = (where, story) => {
+    if (typeof story !== 'string') checkLines(where, story);
+    else if (!EVENTS[story]) problems.push(`${where}: no "${story}" group in events.js`);
   };
 
   for (const group of ENGINE_STORIES) checkStory('engine', group);
@@ -154,7 +202,8 @@ function checkContent() {
   for (const [eventId, event] of Object.entries(ARENA_EVENTS)) {
     const at = `arenaEvents.js "${eventId}"`;
     for (const key of Object.keys(event)) if (!EVENT_KEYS.includes(key)) problems.push(`${at}: unknown setting "${key}"`);
-    for (const key of ['name', 'emoji', 'description']) if (typeof event[key] !== 'string') problems.push(`${at}: needs a ${key}`);
+    if (typeof event.emoji !== 'string') problems.push(`${at}: needs an emoji`);
+    for (const key of ['name', 'description']) checkText(`${at} ${key}`, event[key]);
     if (!Array.isArray(event.phases) || event.phases.some((t) => !PHASES[t])) {
       problems.push(`${at}: phases must be a list of phase types (${Object.keys(PHASES).join(', ')})`);
     }
@@ -168,7 +217,9 @@ function checkContent() {
 
   for (const [at, , c] of allChoices) {
     for (const key of Object.keys(c)) if (!CHOICE_KEYS.includes(key)) problems.push(`${at}: unknown setting "${key}"`);
-    for (const key of ['label', 'emoji']) if (typeof c[key] !== 'string') problems.push(`${at}: needs a ${key}`);
+    if (typeof c.emoji !== 'string') problems.push(`${at}: needs an emoji`);
+    checkText(`${at} label`, c.label);
+    if (c.hint !== undefined) checkText(`${at} hint`, c.hint);
     for (const key of ['find', 'visibility', 'fight']) if (typeof c[key] !== 'number') problems.push(`${at}: ${key} must be a number`);
     if (c.allyChance !== undefined && !(c.allyChance >= 0 && c.allyChance <= 1)) problems.push(`${at}: allyChance must be between 0 and 1`);
     if (c.killStory) checkStory(at, c.killStory);
@@ -191,14 +242,23 @@ function checkContent() {
     if (!phase.options.includes(phase.defaultChoice)) problems.push(`PHASES.${type}: defaultChoice must be one of its options`);
   }
 
+  for (const [type, item] of Object.entries(ITEMS)) {
+    checkText(`ITEMS.${type} label`, item.label);
+    checkLines(`ITEMS.${type} names`, item.names);
+  }
+
   if (problems.length) throw new Error('Problems in the game content:\n  - ' + problems.join('\n  - '));
+  if (untranslated.length) {
+    console.warn(`Not translated yet (English is shown instead): ${untranslated.slice(0, 5).join('; ')}`
+      + (untranslated.length > 5 ? ` and ${untranslated.length - 5} more` : ''));
+  }
 }
 checkContent();
 
 /**
  * Resolve one phase. Every living player must have `choice` set.
  * Mutates the players (alive, items, alliances, stats) and returns
- *   { events: [{ text, involved: [playerId, ...], deadly }], deaths: [player, ...] }
+ *   { events: [{ text: { en, fr }, involved: [playerId, ...], deadly }], deaths: [player, ...] }
  *
  * Order: betrayals -> alliances -> encounters -> outcomes for everyone else
  * -> arena event -> afterPhase outcomes -> alliance timers. Each player normally
@@ -223,11 +283,11 @@ function resolvePhase(allPlayers, phase) {
   const choiceOf = (p) => getChoice(p.choice);
   const allyOf = (p) => (p.allyId ? byId.get(p.allyId) : null);
 
-  // Add a story event. involved[0] fills {name}, involved[1] fills {target}.
+  // Add a story event (its text in every language). involved[0] fills {name}, involved[1] fills {target}.
   // Every death is told right after tryKill(), so an event is `deadly` when
   // someone died since the previous event (the host screen fires a cannon).
   function tell(story, involved, vars = {}) {
-    const text = fillTemplate(story, { name: involved[0].name, target: involved[1]?.name, ...vars }, usedTemplates);
+    const text = storyText(story, { name: involved[0].name, target: involved[1]?.name, ...vars }, usedTemplates);
     const deadly = deaths.length > deathsTold;
     deathsTold = deaths.length;
     events.push({ text, involved: involved.map((p) => p.id), deadly });

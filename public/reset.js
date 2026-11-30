@@ -1,9 +1,9 @@
 // Reset button (top right of every page, any element with `data-reset`).
 // Forgets everything this browser saved about games (the room it hosts, the player
 // it plays as), lets the page tell the server first, then reloads the page fresh.
-// The Sound on/off preference is kept: it's a setting of this browser, not game data.
+// The Sound on/off and language preferences are kept: they're settings of this browser, not game data.
 (function () {
-  const KEEP = ['hungersim.sound'];
+  const KEEP = ['hungersim.sound', 'hungersim.lang'];
 
   function forgetGames() {
     for (const store of [localStorage, sessionStorage]) {

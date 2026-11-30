@@ -6,6 +6,7 @@
  *   src/effects.js  what choice outcomes do (find an item, accident, ...)
  *   src/arenaEvents.js  storms, fires, mutants... and the choices they bring
  *   src/engine.js   phase resolution and stories (no networking)
+ *   src/i18n.js     languages (EN / FR) and the texts the server writes itself
  *   src/rooms.js    room state, phase lifecycle, per-client views
  *   server.js       Express + Socket.IO handlers (this file)
  *   events.js     story text templates
@@ -22,6 +23,7 @@ const {
   rooms, init, createRoom, touch, startPhase, closePhaseIfEveryoneChose, markRevealed, advance, endGame, deleteRoom, sendState,
   isValidDistrict, assignRandomDistrict, shuffleDistricts, setDistricts,
 } = require('./src/rooms');
+const { normalizeLang, errorText } = require('./src/i18n');
 
 const PORT = Number(process.env.PORT) || 3000;
 
@@ -38,29 +40,41 @@ const findRoom = (code) => rooms.get(String(code || '').trim().toUpperCase());
 // District index from the client; missing/empty becomes NaN (careful: Number('') and Number(null) are 0).
 const toIndex = (value) => (value === null || value === undefined || value === '' ? NaN : Number(value));
 
+// Errors are keys in src/i18n.js (translated for whoever gets them), or [key, vars].
 function joinError(room, name) {
-  if (!room) return 'Room not found';
-  if (room.state !== 'lobby') return 'This game has already started';
-  if (room.players.size >= SETTINGS.maxPlayers) return 'This room is full';
+  if (!room) return 'error.roomNotFound';
+  if (room.state !== 'lobby') return 'error.gameStarted';
+  if (room.players.size >= SETTINGS.maxPlayers) return 'error.roomFull';
   if (name === undefined) return null;
-  if (!name) return 'Please enter a name';
+  if (!name) return 'error.enterName';
   const taken = [...room.players.values()].some((p) => p.name.toLowerCase() === name.toLowerCase());
-  if (taken) return 'That name is already taken';
+  if (taken) return 'error.nameTaken';
   return null;
 }
 
 io.on('connection', (socket) => {
   const reply = (cb, data) => { if (typeof cb === 'function') cb(data); };
+  const fail = (cb, error) => reply(cb, { ok: false, error: errorText(socket.data.lang, error) });
+
+  // Each screen picks its language (EN / FR switch); every view sent to it is in that language.
+  socket.data = { lang: normalizeLang(socket.handshake.auth && socket.handshake.auth.lang) };
+  socket.on('lang', (lang) => {
+    socket.data.lang = normalizeLang(lang);
+    const room = rooms.get(socket.data.code);
+    if (room) sendState(room);
+  });
+  // Forget the room this socket was in, but keep its language.
+  const detach = () => { socket.data = { lang: socket.data.lang }; };
 
   function attachHost(room) {
-    socket.data = { code: room.code, role: 'host' };
+    socket.data = { lang: socket.data.lang, code: room.code, role: 'host' };
     room.hostSocketId = socket.id;
     touch(room);
     sendState(room);
   }
 
   function attachPlayer(room, player) {
-    socket.data = { code: room.code, role: 'player', playerId: player.id };
+    socket.data = { lang: socket.data.lang, code: room.code, role: 'player', playerId: player.id };
     player.socketId = socket.id;
     touch(room);
     sendState(room);
@@ -72,11 +86,11 @@ io.on('connection', (socket) => {
     socket.on(event, (data, cb) => {
       const room = rooms.get(socket.data.code);
       if (!room || socket.data.role !== 'host' || room.hostSocketId !== socket.id) {
-        return reply(cb, { ok: false, error: 'You are not the host of a room' });
+        return fail(cb, 'error.notHost');
       }
       touch(room);
       const error = action(room, data || {});
-      reply(cb, error ? { ok: false, error } : { ok: true });
+      if (error) fail(cb, error); else reply(cb, { ok: true });
       sendState(room);
     });
   }
@@ -102,10 +116,10 @@ io.on('connection', (socket) => {
     if ('autoReveal' in settings) room.autoReveal = !!settings.autoReveal;
     if ('arenaEvents' in settings) room.arenaEvents = !!settings.arenaEvents; // takes effect from the next phase
     const lobbyOnly = ['phaseSeconds', 'districts', 'districtChoice'].filter((key) => key in settings);
-    if (lobbyOnly.length && room.state !== 'lobby') return 'That can only be changed in the lobby';
+    if (lobbyOnly.length && room.state !== 'lobby') return 'error.lobbyOnly';
     if ('phaseSeconds' in settings) {
       const secs = Math.round(Number(settings.phaseSeconds));
-      if (!Number.isFinite(secs)) return 'Invalid timer';
+      if (!Number.isFinite(secs)) return 'error.invalidTimer';
       room.phaseSeconds = Math.min(SETTINGS.maxPhaseSeconds, Math.max(SETTINGS.minPhaseSeconds, secs));
     }
     if ('districtChoice' in settings) room.districtChoice = !!settings.districtChoice;
@@ -113,7 +127,7 @@ io.on('connection', (socket) => {
   });
 
   hostAction('host:shuffleDistricts', (room) => {
-    if (room.state !== 'lobby') return 'Districts can only be changed in the lobby';
+    if (room.state !== 'lobby') return 'error.lobbyOnly';
     shuffleDistricts(room);
   });
 
@@ -121,7 +135,7 @@ io.on('connection', (socket) => {
 
   // Adds a bot with the given name, or the first free default name if left empty.
   hostAction('host:addBot', (room, { name: wanted }) => {
-    if (!SETTINGS.allowBots) return 'Bots are disabled';
+    if (!SETTINGS.allowBots) return 'error.botsDisabled';
     const taken = new Set([...room.players.values()].map((p) => p.name));
     const name = cleanName(wanted) || BOT_NAMES.find((n) => !taken.has(n)) || `Bot ${room.players.size + 1}`;
     const error = joinError(room, name);
@@ -132,8 +146,8 @@ io.on('connection', (socket) => {
   });
 
   hostAction('host:start', (room) => {
-    if (room.state !== 'lobby') return 'The game has already started';
-    if (room.players.size < SETTINGS.minPlayers) return `Need at least ${SETTINGS.minPlayers} players`;
+    if (room.state !== 'lobby') return 'error.gameStarted';
+    if (room.players.size < SETTINGS.minPlayers) return ['error.needPlayers', { n: SETTINGS.minPlayers }];
     startPhase(room);
   });
 
@@ -145,7 +159,7 @@ io.on('connection', (socket) => {
   socket.on('host:close', (_data, cb) => {
     const room = rooms.get(socket.data.code);
     if (room && socket.data.role === 'host' && room.hostSocketId === socket.id) deleteRoom(room);
-    socket.data = {};
+    detach();
     reply(cb, { ok: true });
   });
 
@@ -154,7 +168,7 @@ io.on('connection', (socket) => {
   socket.on('room:check', ({ code } = {}, cb) => {
     const room = findRoom(code);
     const error = joinError(room);
-    if (error) return reply(cb, { ok: false, error });
+    if (error) return fail(cb, error);
     reply(cb, { ok: true, code: room.code, districts: room.districts, districtChoice: room.districtChoice });
   });
 
@@ -164,7 +178,7 @@ io.on('connection', (socket) => {
     const room = findRoom(code);
     const clean = cleanName(name);
     const error = joinError(room, clean);
-    if (error) return reply(cb, { ok: false, error });
+    if (error) return fail(cb, error);
     const player = createPlayer(clean);
     if (room.districtChoice && isValidDistrict(room, toIndex(district))) player.district = toIndex(district);
     else assignRandomDistrict(room, player);
@@ -192,8 +206,8 @@ io.on('connection', (socket) => {
     const room = rooms.get(socket.data.code);
     const player = room && room.players.get(socket.data.playerId);
     if (!player || socket.data.role !== 'player' || player.socketId !== socket.id) return reply(cb, { ok: false });
-    if (room.state !== 'lobby' || !room.districtChoice) return reply(cb, { ok: false, error: 'You cannot change district now' });
-    if (!isValidDistrict(room, toIndex(district))) return reply(cb, { ok: false, error: 'Invalid district' });
+    if (room.state !== 'lobby' || !room.districtChoice) return fail(cb, 'error.cannotChangeDistrict');
+    if (!isValidDistrict(room, toIndex(district))) return fail(cb, 'error.invalidDistrict');
     player.district = toIndex(district);
     touch(room);
     reply(cb, { ok: true });
@@ -204,8 +218,8 @@ io.on('connection', (socket) => {
     const room = rooms.get(socket.data.code);
     const player = room && room.players.get(socket.data.playerId);
     if (!player || socket.data.role !== 'player' || player.socketId !== socket.id) return reply(cb, { ok: false });
-    if (room.state !== 'phase' || !player.alive) return reply(cb, { ok: false, error: 'You cannot choose right now' });
-    if (!phaseOptions(room.phase).options.includes(choice)) return reply(cb, { ok: false, error: 'Invalid choice' });
+    if (room.state !== 'phase' || !player.alive) return fail(cb, 'error.cannotChoose');
+    if (!phaseOptions(room.phase).options.includes(choice)) return fail(cb, 'error.invalidChoice');
     player.choice = choice;
     touch(room);
     reply(cb, { ok: true });
@@ -223,7 +237,7 @@ io.on('connection', (socket) => {
       touch(room);
       sendState(room);
     }
-    socket.data = {};
+    detach();
     reply(cb, { ok: true });
   });
 

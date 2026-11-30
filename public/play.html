@@ -3,42 +3,44 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Play · Hunger Games Simulator</title>
+  <title data-i18n="title.play">Play · Hunger Games Simulator</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="/">🔥 Hunger Games Simulator</a>
-    <button type="button" class="reset-button" data-reset
-      data-confirm="Reset? You'll leave this game and go back to the join screen.">↺ Reset</button>
+    <a class="brand" href="/">🔥 <span class="brand-text">Hunger Games Simulator</span></a>
+    <div class="topbar-actions">
+      <div class="lang-switch" data-lang-switch></div>
+      <button type="button" class="reset-button" data-reset data-i18n="reset" data-i18n-confirm="reset.player">↺ Reset</button>
+    </div>
   </header>
   <main>
-    <p id="connection" class="muted center">Connecting…</p>
+    <p id="connection" class="muted center" data-i18n="connecting">Connecting…</p>
 
     <!-- Step 1: room code -->
     <section id="screen-code" class="screen stack" hidden>
-      <h1 class="center">Join a game</h1>
-      <p class="muted center">Enter the 4-letter code shown on the big screen.</p>
+      <h1 class="center" data-i18n="play.joinTitle">Join a game</h1>
+      <p class="muted center" data-i18n="play.joinHint">Enter the 4-letter code shown on the big screen.</p>
       <form id="code-form" class="stack">
         <input id="code-input" class="code-input" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters">
-        <button type="submit">Next</button>
+        <button type="submit" data-i18n="play.next">Next</button>
       </form>
       <p id="code-error" class="error center"></p>
     </section>
 
     <!-- Step 2: name -->
     <section id="screen-name" class="screen stack" hidden>
-      <h1 class="center">What's your name?</h1>
-      <p class="muted center">Room <strong id="name-room"></strong></p>
+      <h1 class="center" data-i18n="play.nameTitle">What's your name?</h1>
+      <p class="muted center"><span data-i18n="play.room">Room</span> <strong id="name-room"></strong></p>
       <form id="name-form" class="stack">
-        <input id="name-input" maxlength="20" placeholder="Your name" autocomplete="off">
+        <input id="name-input" maxlength="20" autocomplete="off" data-i18n-placeholder="play.namePlaceholder">
         <div id="district-picker" hidden>
-          <label for="district-select" class="muted">Your district</label>
+          <label for="district-select" class="muted" data-i18n="play.yourDistrict">Your district</label>
           <select id="district-select"></select>
         </div>
-        <button type="submit">Enter the arena</button>
+        <button type="submit" data-i18n="play.enter">Enter the arena</button>
       </form>
-      <button id="back-to-code" class="secondary">Back</button>
+      <button id="back-to-code" class="secondary" data-i18n="play.back">Back</button>
       <p id="name-error" class="error center"></p>
     </section>
 
@@ -50,13 +52,13 @@
 
     <!-- Lobby -->
     <section id="screen-lobby" class="screen center" hidden>
-      <h1>You're in, <span id="lobby-name"></span>!</h1>
+      <h1 id="lobby-title"></h1>
       <p class="headline" id="lobby-district"></p>
       <div id="lobby-district-picker" class="panel" hidden>
-        <label for="lobby-district-select" class="muted">Change district</label>
+        <label for="lobby-district-select" class="muted" data-i18n="play.changeDistrict">Change district</label>
         <select id="lobby-district-select"></select>
       </div>
-      <p class="muted">Waiting for the host to start the games…</p>
+      <p class="muted" data-i18n="play.waitingStart">Waiting for the host to start the games…</p>
       <div class="panel">
         <ul id="lobby-players" class="chips" style="justify-content: center;"></ul>
       </div>
@@ -74,7 +76,7 @@
           </div>
         </div>
         <div class="countdown" id="choose-countdown"></div>
-        <p class="muted">Tap an option. You can change your mind until the timer hits 0.</p>
+        <p class="muted" data-i18n="play.chooseHint">Tap an option. You can change your mind until the timer hits 0.</p>
       </div>
       <div id="choices" class="choices"></div>
     </section>
@@ -83,21 +85,21 @@
     <section id="screen-spectate" class="screen center" hidden>
       <h1 id="spectate-phase"></h1>
       <div class="countdown" id="spectate-countdown"></div>
-      <p class="headline">💀 You have fallen</p>
-      <p class="muted">You can still watch. <span id="spectate-chosen"></span> tributes have decided.</p>
+      <p class="headline" data-i18n="play.youFell">💀 You have fallen</p>
+      <p class="muted" id="spectate-chosen"></p>
     </section>
 
     <!-- After a phase is resolved -->
     <section id="screen-result" class="screen" hidden>
       <div id="result-pending" class="center">
         <h1>⏳</h1>
-        <p class="headline">The story unfolds…</p>
-        <p class="muted">Watch the big screen!</p>
+        <p class="headline" data-i18n="play.unfolds">The story unfolds…</p>
+        <p class="muted" data-i18n="play.watchScreen">Watch the big screen!</p>
       </div>
       <div id="result-ready">
         <p id="result-headline" class="headline center"></p>
         <ul id="my-events" class="events"></ul>
-        <p class="muted center">Waiting for the host to continue…</p>
+        <p class="muted center" data-i18n="play.waitingHost">Waiting for the host to continue…</p>
       </div>
     </section>
 
@@ -105,20 +107,22 @@
     <section id="screen-ended" class="screen center" hidden>
       <h1 id="ended-title" style="font-size: 2.2rem;"></h1>
       <p id="ended-sub" class="muted"></p>
-      <a class="button secondary" href="play.html" id="play-again">Join another game</a>
+      <a class="button secondary" href="play.html" id="play-again" data-i18n="play.joinAnother">Join another game</a>
     </section>
 
     <!-- Event feed for spectators and at the end -->
     <section id="feed-section" hidden style="margin-top: 24px;">
-      <h2>📜 What happened</h2>
+      <h2 data-i18n="play.feedTitle">📜 What happened</h2>
       <div id="feed"></div>
     </section>
   </main>
 
   <script src="/socket.io/socket.io.js"></script>
+  <script src="i18n.js"></script>
   <script src="reset.js"></script>
   <script>
-    const socket = io();
+    // The server sends every view in this phone's language (EN / FR switch).
+    const socket = io({ auth: (cb) => cb({ lang: I18n.lang }) });
     const STORAGE_KEY = 'hungersim.player';
     const $ = (sel) => document.querySelector(sel);
 
@@ -160,7 +164,7 @@
     });
     socket.on('disconnect', () => {
       $('#connection').hidden = false;
-      $('#connection').textContent = 'Connection lost, reconnecting…';
+      $('#connection').textContent = t('connectionLost');
     });
     // Reset button: leave the room on the server first.
     HungerReset.before = () => new Promise((done) => {
@@ -171,9 +175,15 @@
       forgetIdentity();
       state = null;
       showJoin();
-      $('#code-error').textContent = 'That room was closed.';
+      $('#code-error').textContent = t('play.roomClosed');
     });
     socket.on('state', (s) => { state = s; render(); });
+    // Switching language: the server re-sends the state in the new language.
+    I18n.onChange((lang) => {
+      socket.emit('lang', lang);
+      const select = $('#district-select');
+      if (select.options.length) select.options[0].text = t('play.surprise');
+    });
 
     // --- Joining -------------------------------------------------------------
     function show(screen) {
@@ -200,7 +210,7 @@
         $('#code-error').textContent = '';
         pendingCode = res.code;
         $('#name-room').textContent = res.code;
-        fillDistrictSelect($('#district-select'), res.districts, '', '🎲 Surprise me');
+        fillDistrictSelect($('#district-select'), res.districts, '', t('play.surprise'));
         $('#district-picker').hidden = !res.districtChoice;
         show('name');
         $('#name-input').focus();
@@ -247,10 +257,10 @@
       $('#status').hidden = !inGame;
       $('#status-name').textContent = me.name;
       $('#status-district').textContent = me.districtName;
-      $('#status-alive').textContent = me.alive ? '❤️ Alive' : '💀 Fallen (spectating)';
+      $('#status-alive').textContent = me.alive ? t('play.alive') : t('play.fallen');
       const extra = [];
       if (me.alive && me.items.length) extra.push(me.items.join('  '));
-      if (me.alive && me.ally) extra.push(`🤝 Allied with ${me.ally}`);
+      if (me.alive && me.ally) extra.push(t('play.allied', { name: me.ally }));
       $('#status-extra').textContent = extra.join(' · ');
 
       if (state.state === 'lobby') renderLobby();
@@ -262,7 +272,7 @@
 
     function renderLobby() {
       show('lobby');
-      $('#lobby-name').textContent = state.me.name;
+      $('#lobby-title').textContent = t('play.youreIn', { name: state.me.name });
       $('#lobby-district').textContent = `🏳️ ${state.me.districtName}`;
       $('#lobby-district-picker').hidden = !state.districtChoice;
       if (state.districtChoice && document.activeElement !== $('#lobby-district-select')) {
@@ -310,7 +320,7 @@
       show('spectate');
       localDeadline = Date.now() + state.phase.remainingMs;
       $('#spectate-phase').textContent = state.phase.name;
-      $('#spectate-chosen').textContent = `${state.phase.chosenCount} / ${state.phase.aliveCount}`;
+      $('#spectate-chosen').textContent = t('play.spectateHint', { chosen: state.phase.chosenCount, alive: state.phase.aliveCount });
       updateCountdown();
     }
 
@@ -329,16 +339,14 @@
       const mine = state.standings.find((p) => p.name === state.me.name);
       const winner = state.standings.find((p) => p.alive);
       if (state.endedEarly) {
-        $('#ended-title').textContent = '⏹ The host ended the game';
-        $('#ended-sub').textContent = state.me.alive
-          ? `You survived, with ${mine.kills} kill${mine.kills === 1 ? '' : 's'}.`
-          : `You finished #${mine.place}.`;
+        $('#ended-title').textContent = t('play.endedEarly');
+        $('#ended-sub').textContent = state.me.alive ? tn('play.survivedKills', mine.kills) : t('play.finished', { place: mine.place });
       } else if (state.me.alive) {
-        $('#ended-title').textContent = `🏆 You won for ${mine.district}!`;
-        $('#ended-sub').textContent = `${mine.kills} kill${mine.kills === 1 ? '' : 's'}, survived ${mine.phasesSurvived} phases.`;
+        $('#ended-title').textContent = t('play.youWon', { district: mine.district });
+        $('#ended-sub').textContent = t('play.winStats', { kills: mine.kills, n: mine.phasesSurvived });
       } else {
-        $('#ended-title').textContent = `You finished #${mine.place}`;
-        $('#ended-sub').textContent = winner ? `${winner.name} of ${winner.district} is the victor.` : 'Nobody survived.';
+        $('#ended-title').textContent = t('play.finishedTitle', { place: mine.place });
+        $('#ended-sub').textContent = winner ? t('play.victor', { name: winner.name, district: winner.district }) : t('play.nobody');
       }
     }
 
@@ -354,7 +362,7 @@
         const list = document.createElement('ul');
         list.className = 'events';
         list.append(...entry.events.map((text) => li(text)));
-        if (entry.fallen.length) list.append(li('💀 Fallen: ' + entry.fallen.join(', ')));
+        if (entry.fallen.length) list.append(li(t('play.feedFallen', { names: entry.fallen.join(', ') })));
         section.append(title, list);
         return section;
       }));

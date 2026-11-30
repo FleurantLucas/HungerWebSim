@@ -60,6 +60,24 @@ a { color: var(--accent); }
   font-size: 0.9rem;
   font-weight: 600;
 }
+.topbar-actions { display: flex; align-items: center; gap: 8px; }
+@media (max-width: 480px) { .topbar .brand-text { display: none; } } /* just the 🔥 on phones */
+
+/* EN / FR switch (filled by public/i18n.js) */
+.lang-switch { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.lang-switch button {
+  width: auto;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+.lang-switch button + button { border-left: 1px solid var(--line); }
+.lang-switch button.active { background: var(--accent); color: var(--accent-text); }
 .reset-button:hover { color: var(--text); border-color: var(--danger); background: rgba(217, 83, 79, 0.12); }
 
 /* Home page */

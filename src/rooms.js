@@ -12,6 +12,7 @@ const { ARENA_EVENTS } = require('./arenaEvents');
 const {
   randomFrom, shuffle, getPhaseInfo, drawArenaEvent, phaseOptions, getChoice, resolvePhase, getStandings,
 } = require('./engine');
+const { DEFAULT_LANG, inLang, t, tAll } = require('./i18n');
 
 let io = null;
 /** Called once by server.js with the Socket.IO server. */
@@ -79,7 +80,7 @@ function shuffleDistricts(room) {
   for (const p of shuffle([...room.players.values()])) assignRandomDistrict(room, p);
 }
 
-/** Replace the district list (null = defaults). Returns an error string or nothing. */
+/** Replace the district list (null = defaults). Returns an error (see src/i18n.js) or nothing. */
 function setDistricts(room, names) {
   let list = [...SETTINGS.defaultDistricts];
   if (names) {
@@ -89,8 +90,8 @@ function setDistricts(room, names) {
       const duplicate = list.some((n) => n.toLowerCase() === name.toLowerCase());
       if (name && !duplicate) list.push(name);
     }
-    if (list.length < 1) return 'Enter at least one district name';
-    if (list.length > SETTINGS.maxDistricts) return `At most ${SETTINGS.maxDistricts} districts`;
+    if (list.length < 1) return 'error.noDistricts';
+    if (list.length > SETTINGS.maxDistricts) return ['error.tooManyDistricts', { n: SETTINGS.maxDistricts }];
   }
   room.districts = list;
   room.customDistricts = !!names;
@@ -135,14 +136,14 @@ function closePhase(room) {
   room.results = {
     phaseNumber: room.phase.number,
     phaseName: room.phase.name,
-    arenaEvent: arenaEventView(room.phase.arenaEvent),
+    arenaEvent: room.phase.arenaEvent, // id
     events,
     fallen: deaths.map((p) => p.name),
     gameOver,
     revealed: false, // players' phones show their outcome once the host screen says it's done
     recap,
   };
-  room.log.push({ phaseNumber: room.phase.number, phaseName: room.phase.name, arenaEvent: room.results.arenaEvent, events: events.map((e) => e.text), fallen: room.results.fallen });
+  room.log.push({ phaseNumber: room.phase.number, phaseName: room.phase.name, arenaEvent: room.phase.arenaEvent, events: events.map((e) => e.text), fallen: room.results.fallen });
   room.state = 'results';
   sendState(room);
 }
@@ -157,7 +158,7 @@ function buildRecap(room) {
     .sort((a, b) => (a.district - b.district) || (a.diedInPhase - b.diedInPhase))
     .map((p) => ({ name: p.name, district: districtName(room, p.district) }));
   room.lastRecapPhase = room.phase.number;
-  return { title: `Day ${Math.ceil(room.phase.number / 2)}`, fallen };
+  return { title: tAll('recap.title', { n: Math.ceil(room.phase.number / 2) }), fallen };
 }
 
 /** The host screen finished revealing this phase's events (auto or by clicking). */
@@ -167,7 +168,7 @@ function markRevealed(room, phaseNumber) {
 
 /** Host clicked "Next": either start the next phase or show the winner. */
 function advance(room) {
-  if (room.state !== 'results') return 'Nothing to advance';
+  if (room.state !== 'results') return 'error.nothingToAdvance';
   if (room.results.gameOver) {
     room.state = 'ended';
   } else {
@@ -177,7 +178,7 @@ function advance(room) {
 
 /** Host clicked "End game": stop now. Everyone still alive counts as a survivor. */
 function endGame(room) {
-  if (room.state !== 'phase' && room.state !== 'results') return 'The game is not running';
+  if (room.state !== 'phase' && room.state !== 'results') return 'error.notRunning';
   clearTimeout(room.phaseTimer);
   room.endedEarly = livingPlayers(room).length > 1;
   room.state = 'ended';
@@ -191,29 +192,36 @@ function deleteRoom(room) {
 }
 
 // --- What each client is allowed to see ------------------------------------
+// Every view is built in the language of the screen it's sent to (`lang`).
 
 /** Name, emoji and description of an arena event (or null), for the screens. */
-function arenaEventView(id) {
+function arenaEventView(id, lang) {
   const event = id && ARENA_EVENTS[id];
-  return event ? { name: event.name, emoji: event.emoji, description: event.description } : null;
+  return event ? { name: inLang(event.name, lang), emoji: event.emoji, description: inLang(event.description, lang) } : null;
 }
 
-function phaseView(room) {
+/** A choice as the screens show it. */
+function choiceView(id, lang) {
+  const c = getChoice(id);
+  return { id, label: inLang(c.label, lang), emoji: c.emoji, hint: inLang(c.hint, lang) };
+}
+
+function phaseView(room, lang) {
   if (!room.phase) return null;
   const living = livingPlayers(room);
   return {
     number: room.phase.number,
-    name: room.phase.name,
+    name: inLang(room.phase.name, lang),
     type: room.phase.type,
-    arenaEvent: arenaEventView(room.phase.arenaEvent),
-    options: phaseOptions(room.phase).options.map((id) => `${getChoice(id).emoji} ${getChoice(id).label}`),
+    arenaEvent: arenaEventView(room.phase.arenaEvent, lang),
+    options: phaseOptions(room.phase).options.map((id) => `${getChoice(id).emoji} ${inLang(getChoice(id).label, lang)}`),
     remainingMs: Math.max(0, room.phase.deadline - Date.now()),
     chosenCount: living.filter((p) => p.choice).length,
     aliveCount: living.length,
   };
 }
 
-function hostView(room) {
+function hostView(room, lang) {
   const r = room.results;
   return {
     role: 'host',
@@ -232,31 +240,39 @@ function hostView(room) {
     players: [...room.players.values()].map((p) => ({
       id: p.id, name: p.name, district: p.district, alive: p.alive, isBot: p.isBot, connected: p.isBot || !!p.socketId,
     })),
-    phase: phaseView(room),
+    phase: phaseView(room, lang),
     results: r && {
-      phaseNumber: r.phaseNumber, phaseName: r.phaseName, arenaEvent: r.arenaEvent, events: r.events.map((e) => ({ text: e.text, deadly: e.deadly })),
-      fallen: r.fallen, gameOver: r.gameOver, revealed: r.revealed, recap: r.recap,
+      phaseNumber: r.phaseNumber,
+      phaseName: inLang(r.phaseName, lang),
+      arenaEvent: arenaEventView(r.arenaEvent, lang),
+      events: r.events.map((e) => ({ text: inLang(e.text, lang), deadly: e.deadly })),
+      fallen: r.fallen,
+      gameOver: r.gameOver,
+      revealed: r.revealed,
+      recap: r.recap && { ...r.recap, title: inLang(r.recap.title, lang) },
     },
-    standings: standingsView(room),
+    standings: standingsView(room, lang),
   };
 }
 
-function playerView(room, me) {
+function playerView(room, me, lang) {
   const r = room.results;
   const revealed = !!r && (room.state === 'ended' || r.revealed);
   const ally = me.allyId && room.players.get(me.allyId);
 
   let results = null;
-  if (r && !revealed) results = { pending: true, phaseName: r.phaseName };
+  const phaseName = r && inLang(r.phaseName, lang);
+  if (r && !revealed) results = { pending: true, phaseName };
   if (r && revealed) {
     let headline;
-    if (me.diedInPhase === r.phaseNumber) headline = me.killedBy ? `You were killed by ${me.killedBy}.` : `You died during ${r.phaseName}.`;
-    else if (me.alive) headline = `You survived ${r.phaseName}!`;
-    else headline = 'You are spectating.';
+    if (me.diedInPhase === r.phaseNumber) {
+      headline = me.killedBy ? t(lang, 'headline.killed', { killer: me.killedBy }) : t(lang, 'headline.died', { phase: phaseName });
+    } else if (me.alive) headline = t(lang, 'headline.survived', { phase: phaseName });
+    else headline = t(lang, 'headline.spectating');
     results = {
-      phaseName: r.phaseName,
+      phaseName,
       headline,
-      myEvents: r.events.filter((e) => e.involved.includes(me.id)).map((e) => e.text),
+      myEvents: r.events.filter((e) => e.involved.includes(me.id)).map((e) => inLang(e.text, lang)),
       fallen: r.fallen,
       gameOver: r.gameOver,
     };
@@ -273,7 +289,7 @@ function playerView(room, me) {
       name: me.name,
       alive: me.alive,
       choice: me.choice,
-      items: me.items.map((t) => `${ITEMS[t].emoji} ${ITEMS[t].label}`),
+      items: me.items.map((type) => `${ITEMS[type].emoji} ${inLang(ITEMS[type].label, lang)}`),
       ally: ally ? ally.name : null,
       district: me.district,
       districtName: districtName(room, me.district),
@@ -283,29 +299,37 @@ function playerView(room, me) {
       : null,
     districts: room.districts,
     districtChoice: room.districtChoice,
-    phase: phaseView(room),
-    options: canChoose
-      ? phaseOptions(room.phase).options.map((id) => ({ id, label: getChoice(id).label, emoji: getChoice(id).emoji, hint: getChoice(id).hint }))
-      : null,
+    phase: phaseView(room, lang),
+    options: canChoose ? phaseOptions(room.phase).options.map((id) => choiceView(id, lang)) : null,
     results,
     // Dead players (and everyone at the end) get the whole story, minus anything not yet revealed.
     feed: !me.alive || room.state === 'ended'
-      ? room.log.filter((entry) => revealed || !r || entry.phaseNumber !== r.phaseNumber)
+      ? room.log.filter((entry) => revealed || !r || entry.phaseNumber !== r.phaseNumber).map((entry) => ({
+        phaseName: inLang(entry.phaseName, lang),
+        arenaEvent: arenaEventView(entry.arenaEvent, lang),
+        events: entry.events.map((text) => inLang(text, lang)),
+        fallen: entry.fallen,
+      }))
       : null,
-    standings: standingsView(room),
+    standings: standingsView(room, lang),
   };
 }
 
-function standingsView(room) {
+function standingsView(room, lang) {
   if (room.state !== 'ended') return null;
-  return getStandings(room.players.values()).map((s) => ({ ...s, district: districtName(room, s.district) }));
+  return getStandings(room.players.values()).map((s) => ({
+    ...s, district: districtName(room, s.district), diedIn: s.diedIn && inLang(s.diedIn, lang),
+  }));
 }
 
-/** Send every connected client in the room its own view of the game. */
+/** The language a connected screen asked for (the EN / FR switch), see server.js. */
+const langOf = (socketId) => io.sockets.sockets.get(socketId)?.data.lang || DEFAULT_LANG;
+
+/** Send every connected client in the room its own view of the game, in its own language. */
 function sendState(room) {
-  if (room.hostSocketId) io.to(room.hostSocketId).emit('state', hostView(room));
+  if (room.hostSocketId) io.to(room.hostSocketId).emit('state', hostView(room, langOf(room.hostSocketId)));
   for (const p of room.players.values()) {
-    if (p.socketId) io.to(p.socketId).emit('state', playerView(room, p));
+    if (p.socketId) io.to(p.socketId).emit('state', playerView(room, p, langOf(p.socketId)));
   }
 }
 

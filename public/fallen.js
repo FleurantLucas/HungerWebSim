@@ -199,7 +199,9 @@ const FallenRecap = (() => {
   function play({ title, fallen, sound = true, onDone }) {
     const overlay = el('div', 'fallen-overlay');
     const stage = el('div', 'fallen-stage');
-    const skip = el('button', 'fallen-skip secondary small', 'Skip ⏭');
+    // Texts follow the page's language (public/i18n.js), with English if it isn't loaded.
+    const tr = (key, english) => (window.I18n ? I18n.t(key) : english);
+    const skip = el('button', 'fallen-skip secondary small', tr('fallen.skip', 'Skip ⏭'));
     overlay.append(starField(), stage, skip);
     document.body.append(overlay);
 
@@ -209,7 +211,7 @@ const FallenRecap = (() => {
     // Build the list of steps: intro, one per tribute, outro.
     const steps = [];
     const intro = el('div', 'fallen-card');
-    intro.append(el('p', 'fallen-subtitle', title), el('h1', 'fallen-heading', 'The Fallen'));
+    intro.append(el('p', 'fallen-subtitle', title), el('h1', 'fallen-heading', tr('fallen.heading', 'The Fallen')));
     steps.push({ node: intro, ms: TIMING.intro });
     for (const tribute of fallen) {
       const card = el('div', 'fallen-card');
@@ -217,7 +219,7 @@ const FallenRecap = (() => {
       steps.push({ node: card, ms: TIMING.perTribute, boom: true });
     }
     const outro = el('div', 'fallen-card');
-    outro.append(el('p', 'fallen-subtitle', fallen.length ? 'Remember them.' : 'No tributes fell today.'));
+    outro.append(el('p', 'fallen-subtitle', fallen.length ? tr('fallen.remember', 'Remember them.') : tr('fallen.none', 'No tributes fell today.')));
     steps.push({ node: outro, ms: TIMING.outro });
 
     let timer = null;

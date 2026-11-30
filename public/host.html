@@ -3,70 +3,71 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Host · Hunger Games Simulator</title>
+  <title data-i18n="title.host">Host · Hunger Games Simulator</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body class="host">
   <header class="topbar">
-    <a class="brand" href="/">🔥 Hunger Games Simulator</a>
-    <button type="button" class="reset-button" data-reset
-      data-confirm="Reset? This closes the room for everyone (players go back to the join screen) and opens a brand-new one.">↺ Reset</button>
+    <a class="brand" href="/">🔥 <span class="brand-text">Hunger Games Simulator</span></a>
+    <div class="topbar-actions">
+      <div class="lang-switch" data-lang-switch></div>
+      <button type="button" class="reset-button" data-reset data-i18n="reset" data-i18n-confirm="reset.host">↺ Reset</button>
+    </div>
   </header>
   <main>
-    <p id="connection" class="muted center">Connecting…</p>
+    <p id="connection" class="muted center" data-i18n="connecting">Connecting…</p>
 
     <!-- Lobby -->
     <section id="screen-lobby" class="screen" hidden>
       <div class="panel join-panel">
         <div class="center">
-          <p class="muted">Go to <strong id="join-url"></strong> and enter the code</p>
+          <p class="muted"><span data-i18n="host.goTo">Go to</span> <strong id="join-url"></strong> <span data-i18n="host.enterCode">and enter the code</span></p>
           <div id="room-code" class="big-code"></div>
         </div>
         <div class="center">
-          <a id="join-qr" class="qr" target="_blank" title="Open the join page"></a>
-          <p class="muted small-text">Or scan with a phone camera</p>
-          <p id="qr-localhost" class="small-text" hidden>⚠️ This page is open on localhost, so phones can't use this QR code. Open the host screen via your computer's network address instead.</p>
+          <a id="join-qr" class="qr" target="_blank"></a>
+          <p class="muted small-text" data-i18n="host.scan">Or scan with a phone camera</p>
+          <p id="qr-localhost" class="small-text" hidden data-i18n="host.qrLocalhost"></p>
         </div>
       </div>
       <div class="panel">
-        <h2>Tributes (<span id="player-count">0</span>)</h2>
+        <h2 id="tributes-title"></h2>
         <div id="lobby-districts"></div>
-        <p id="lobby-empty" class="muted">Waiting for players to join…</p>
+        <p id="lobby-empty" class="muted" data-i18n="host.waitingPlayers">Waiting for players to join…</p>
       </div>
 
       <div class="panel stack">
-        <h2>Settings</h2>
+        <h2 data-i18n="host.settings">Settings</h2>
         <div class="row" style="align-items: center;">
-          <label for="phase-seconds">Seconds per phase</label>
+          <label for="phase-seconds" data-i18n="host.phaseSeconds">Seconds per phase</label>
           <input id="phase-seconds" type="number" min="10" max="300" step="5" style="max-width: 160px;">
         </div>
-        <label class="switch"><input type="checkbox" class="auto-reveal"> Auto-reveal story events</label>
-        <p class="muted small-text">Off: click (or press Space) to show each event yourself.</p>
-        <label class="switch"><input type="checkbox" id="arena-events"> Arena events</label>
-        <p class="muted small-text">Storms, fires, mutant wolves... Some days and nights, the arena strikes and players get different choices to survive it.</p>
-        <label class="switch"><input type="checkbox" id="sound"> Sound (music and cannons)</label>
-        <p class="muted small-text">At the end of each night, the fallen are shown in the night sky.
-          Put your own music at <code>public/audio/fallen.mp3</code>, or an original synthesized anthem plays.</p>
+        <label class="switch"><input type="checkbox" class="auto-reveal"> <span data-i18n="host.autoReveal">Auto-reveal story events</span></label>
+        <p class="muted small-text" data-i18n="host.autoRevealHint"></p>
+        <label class="switch"><input type="checkbox" id="arena-events"> <span data-i18n="host.arenaEvents">Arena events</span></label>
+        <p class="muted small-text" data-i18n="host.arenaEventsHint"></p>
+        <label class="switch"><input type="checkbox" id="sound"> <span data-i18n="host.sound">Sound (music and cannons)</span></label>
+        <p class="muted small-text" data-i18n-html="host.soundHint"></p>
 
-        <h3 style="margin-top: 20px;">Districts</h3>
+        <h3 style="margin-top: 20px;" data-i18n="host.districts">Districts</h3>
         <div class="segmented">
-          <button type="button" id="districts-default" class="secondary small">Default (District 1–12)</button>
-          <button type="button" id="districts-custom" class="secondary small">Custom</button>
+          <button type="button" id="districts-default" class="secondary small" data-i18n="host.districtsDefault">Default (District 1–12)</button>
+          <button type="button" id="districts-custom" class="secondary small" data-i18n="host.districtsCustom">Custom</button>
         </div>
         <div id="custom-districts" hidden>
-          <textarea id="district-names" rows="6" placeholder="One district per line"></textarea>
-          <p class="muted small-text">One name per line. Changes are saved when you click outside the box.</p>
+          <textarea id="district-names" rows="6" data-i18n-placeholder="host.districtsPlaceholder"></textarea>
+          <p class="muted small-text" data-i18n="host.districtsHint"></p>
         </div>
-        <label class="switch"><input type="checkbox" id="district-choice"> Players choose their district</label>
-        <p class="muted small-text">Off: players are put in a random district when they join.</p>
-        <button type="button" id="shuffle-districts" class="secondary small">🎲 Randomize everyone's district</button>
+        <label class="switch"><input type="checkbox" id="district-choice"> <span data-i18n="host.districtChoice">Players choose their district</span></label>
+        <p class="muted small-text" data-i18n="host.districtChoiceHint"></p>
+        <button type="button" id="shuffle-districts" class="secondary small" data-i18n="host.shuffle">🎲 Randomize everyone's district</button>
       </div>
 
       <form id="add-bot" class="panel row" style="align-items: center;">
-        <input id="bot-name" maxlength="20" placeholder="Bot name (optional)" autocomplete="off">
-        <button type="submit" class="secondary small" style="flex: 0 0 auto;">+ Add bot</button>
+        <input id="bot-name" maxlength="20" autocomplete="off" data-i18n-placeholder="host.botName">
+        <button type="submit" class="secondary small" style="flex: 0 0 auto;" data-i18n="host.addBot">+ Add bot</button>
       </form>
-      <button id="start">Start the games</button>
+      <button id="start" data-i18n="host.start">Start the games</button>
       <p id="start-hint" class="muted center" style="margin-top: 8px;"></p>
     </section>
 
@@ -82,8 +83,8 @@
         </div>
       </div>
       <div id="countdown" class="countdown"></div>
-      <p class="headline"><span id="chosen-count"></span> tributes have decided</p>
-      <p class="muted">Choose on your phone before the timer runs out.</p>
+      <p id="chosen-count" class="headline"></p>
+      <p class="muted" data-i18n="host.chooseOnPhone">Choose on your phone before the timer runs out.</p>
       <div class="panel">
         <ul id="phase-players" class="chips" style="justify-content: center;"></ul>
       </div>
@@ -93,26 +94,26 @@
     <section id="screen-results" class="screen" hidden>
       <div class="row" style="align-items: center;">
         <h1 id="results-title"></h1>
-        <label class="switch" style="flex: 0 0 auto;"><input type="checkbox" class="auto-reveal"> Auto-reveal</label>
+        <label class="switch" style="flex: 0 0 auto;"><input type="checkbox" class="auto-reveal"> <span data-i18n="host.autoRevealShort">Auto-reveal</span></label>
       </div>
       <ul id="event-list" class="events"></ul>
       <div id="fallen" class="panel center" hidden>
-        <h2>💀 Fallen tributes</h2>
+        <h2 data-i18n="host.fallenTitle">💀 Fallen tributes</h2>
         <ul id="fallen-list" class="chips" style="justify-content: center;"></ul>
-        <p id="no-fallen" class="muted">No cannons this time. Everyone made it.</p>
+        <p id="no-fallen" class="muted" data-i18n="host.noFallen">No cannons this time. Everyone made it.</p>
         <p id="alive-count" class="muted" style="margin-top: 12px;"></p>
       </div>
       <div class="stack">
-        <button id="next-event" hidden>Show next event ▶ <span class="muted-on-accent">(Space)</span></button>
-        <button id="skip" class="secondary">Show all ⏩</button>
-        <button id="replay-recap" class="secondary" hidden>🌙 Replay the fallen</button>
+        <button id="next-event" hidden><span id="next-event-label"></span> <span class="muted-on-accent" data-i18n="host.space">(Space)</span></button>
+        <button id="skip" class="secondary" data-i18n="host.showAll">Show all ⏩</button>
+        <button id="replay-recap" class="secondary" hidden data-i18n="host.replayRecap">🌙 Replay the fallen</button>
         <button id="next" hidden></button>
       </div>
     </section>
 
     <!-- Shown during the game (phases and results) -->
     <div id="end-game-bar" class="center" hidden style="margin-top: 32px;">
-      <button id="end-game" class="secondary small">⏹ End game early</button>
+      <button id="end-game" class="secondary small" data-i18n="host.endGame">⏹ End game early</button>
     </div>
 
     <!-- Game over -->
@@ -123,20 +124,25 @@
       </div>
       <div class="panel">
         <table>
-          <thead><tr><th>#</th><th>Tribute</th><th>District</th><th>Kills</th><th>Phases survived</th><th>Fate</th></tr></thead>
+          <thead><tr>
+            <th>#</th><th data-i18n="host.col.tribute">Tribute</th><th data-i18n="host.col.district">District</th>
+            <th data-i18n="host.col.kills">Kills</th><th data-i18n="host.col.phases">Phases survived</th><th data-i18n="host.col.fate">Fate</th>
+          </tr></thead>
           <tbody id="standings"></tbody>
         </table>
       </div>
-      <button id="new-game">New game</button>
+      <button id="new-game" data-i18n="host.newGame">New game</button>
     </section>
   </main>
 
   <script src="/socket.io/socket.io.js"></script>
+  <script src="i18n.js"></script>
   <script src="fallen.js"></script>
   <script src="/vendor/qrcode.js"></script>
   <script src="reset.js"></script>
   <script>
-    const socket = io();
+    // The server sends every view in this screen's language (EN / FR switch).
+    const socket = io({ auth: (cb) => cb({ lang: I18n.lang }) });
     const STORAGE_KEY = 'hungersim.host';
     const SOUND_KEY = 'hungersim.sound';
     const $ = (sel) => document.querySelector(sel);
@@ -169,7 +175,7 @@
     });
     socket.on('disconnect', () => {
       $('#connection').hidden = false;
-      $('#connection').textContent = 'Connection lost, reconnecting…';
+      $('#connection').textContent = t('connectionLost');
     });
     // Reset button: close this room on the server first (players go back to the join screen).
     let resetting = false;
@@ -184,6 +190,8 @@
       createRoom();
     });
     socket.on('state', (s) => { state = s; render(); });
+    // Switching language: the server re-sends the state in the new language.
+    I18n.onChange((lang) => socket.emit('lang', lang));
 
     // --- Rendering -----------------------------------------------------------
     function show(screen) {
@@ -225,7 +233,7 @@
       $('#room-code').textContent = state.code;
       $('#join-url').textContent = location.host;
       renderJoinQr(state.code);
-      $('#player-count').textContent = state.players.length;
+      $('#tributes-title').textContent = t('host.tributes', { n: state.players.length });
       $('#lobby-empty').hidden = state.players.length > 0;
 
       // Tributes grouped by district (only districts that have someone in them)
@@ -256,7 +264,7 @@
       $('#add-bot').hidden = !state.allowBots;
       const enough = state.players.length >= state.minPlayers;
       $('#start').disabled = !enough;
-      $('#start-hint').textContent = enough ? '' : `Need at least ${state.minPlayers} players to start.`;
+      $('#start-hint').textContent = enough ? '' : t('host.needPlayers', { n: state.minPlayers });
     }
 
     function renderPhase() {
@@ -272,7 +280,7 @@
         $('#phase-arena-event .arena-description').textContent = event.description;
         $('#phase-arena-event .arena-options').replaceChildren(...phase.options.map((label) => chip(label)));
       }
-      $('#chosen-count').textContent = `${phase.chosenCount} / ${phase.aliveCount}`;
+      $('#chosen-count').textContent = t('host.decided', { chosen: phase.chosenCount, alive: phase.aliveCount });
       $('#phase-players').replaceChildren(...state.players.filter((p) => p.alive).map((p) =>
         chip(p.name, p.connected ? '' : 'offline')));
       updateCountdown();
@@ -283,13 +291,19 @@
     // host clicks / presses Space (off). Once everything is shown we tell the
     // server, which then shows each player their own outcome on their phone.
     // State updates during the reveal (e.g. a player reconnecting) don't restart it.
+    // A language switch re-sends the same results in the other language: we just
+    // swap the texts of what's already shown.
     function renderResults() {
       show('results');
       const results = state.results;
-      if (!reveal || reveal.phaseNumber !== results.phaseNumber) {
+      $('#results-title').textContent = results.phaseName + (results.arenaEvent ? ` · ${results.arenaEvent.emoji} ${results.arenaEvent.name}` : '');
+      if (reveal && reveal.phaseNumber === results.phaseNumber) {
+        reveal.results = results;
+        [...$('#event-list').children].forEach((li, i) => { li.textContent = results.events[i].text; });
+        if (reveal.done) renderFallenPanel();
+      } else {
         if (reveal) clearTimeout(reveal.timer);
         reveal = { phaseNumber: results.phaseNumber, results, index: 0, done: false, recapDone: false, timer: null };
-        $('#results-title').textContent = results.phaseName + (results.arenaEvent ? ` · ${results.arenaEvent.emoji} ${results.arenaEvent.name}` : '');
         $('#event-list').replaceChildren();
         $('#fallen').hidden = true;
         $('#next').hidden = true;
@@ -347,9 +361,7 @@
       $('#fallen').hidden = false;
       $('#fallen-list').replaceChildren(...results.fallen.map((name) => chip('💀 ' + name)));
       $('#no-fallen').hidden = results.fallen.length > 0;
-      const alive = state.players.filter((p) => p.alive).length;
-      $('#alive-count').textContent = `${alive} tribute${alive === 1 ? '' : 's'} remaining`;
-      $('#next').textContent = results.gameOver ? 'Show the winner 🏆' : 'Next phase ➜';
+      renderFallenPanel();
       $('#fallen').scrollIntoView({ behavior: 'smooth', block: 'start' });
 
       const current = reveal;
@@ -362,6 +374,13 @@
       else done();
     }
 
+    // Texts of the fallen panel and the Next button (also redone on a language switch).
+    function renderFallenPanel() {
+      const alive = state.players.filter((p) => p.alive).length;
+      $('#alive-count').textContent = tn('host.remaining', alive);
+      $('#next').textContent = reveal.results.gameOver ? t('host.showWinner') : t('host.nextPhase');
+    }
+
     function playRecap(onDone) {
       FallenRecap.play({ ...reveal.results.recap, sound: soundOn(), onDone });
     }
@@ -369,7 +388,7 @@
     function updateRevealButtons() {
       const left = reveal.results.events.length - reveal.index;
       $('#next-event').hidden = reveal.done || state.autoReveal;
-      $('#next-event').firstChild.textContent = left > 0 ? 'Show next event ▶ ' : 'Show fallen tributes 💀 ';
+      $('#next-event-label').textContent = left > 0 ? t('host.nextEvent') : t('host.showFallen');
       $('#skip').hidden = reveal.done;
       $('#next').hidden = !reveal.recapDone;
       $('#replay-recap').hidden = !(reveal.recapDone && reveal.results.recap);
@@ -380,14 +399,18 @@
       const survivors = state.standings.filter((p) => p.alive);
       $('#winner-sub').hidden = !state.endedEarly;
       if (state.endedEarly) {
-        $('#winner').textContent = '⏹ Game ended early';
-        $('#winner-sub').textContent = `Survivors: ${survivors.map((p) => p.name).join(', ')}`;
+        $('#winner').textContent = t('host.endedEarly');
+        $('#winner-sub').textContent = t('host.stillAlive', { names: survivors.map((p) => p.name).join(', ') });
       } else {
-        $('#winner').textContent = survivors.length ? `🏆 ${survivors[0].name} of ${survivors[0].district} wins!` : 'Nobody survived. It\'s a draw.';
+        $('#winner').textContent = survivors.length
+          ? t('host.winner', { name: survivors[0].name, district: survivors[0].district })
+          : t('host.draw');
       }
       $('#standings').replaceChildren(...state.standings.map((p) => {
         const tr = document.createElement('tr');
-        const fate = p.alive ? (state.endedEarly ? 'Survivor' : 'Victor') : (p.killedBy ? `Killed by ${p.killedBy} (${p.diedIn})` : `Died (${p.diedIn})`);
+        const fate = p.alive
+          ? t(state.endedEarly ? 'host.fate.survivor' : 'host.fate.victor')
+          : t(p.killedBy ? 'host.fate.killed' : 'host.fate.died', { killer: p.killedBy, phase: p.diedIn });
         for (const value of [p.place, p.name, p.district, p.kills, p.phasesSurvived, fate]) {
           const td = document.createElement('td');
           td.textContent = value;
@@ -412,7 +435,7 @@
     $('#start').onclick = () => socket.emit('host:start', {}, alertOnError);
     $('#next').onclick = () => socket.emit('host:next', {}, alertOnError);
     $('#end-game').onclick = () => {
-      if (!confirm('End the game now? Everyone still alive will be listed as a survivor.')) return;
+      if (!confirm(t('host.endGameConfirm'))) return;
       if (reveal) clearTimeout(reveal.timer);
       socket.emit('host:endGame', {}, alertOnError);
     };
